@@ -23,8 +23,7 @@ import subprocess
 
 import os
 import time
-import urllib.request
-import urllib.parse
+import urllib.parse  # Keep for URL parsing (modern approach)
 import wx
 import wx.adv
 
@@ -33,7 +32,7 @@ import lib.lng
 import lib.playonlinux as playonlinux
 
 lib.lng.Lang()
-urllib.request.URLopener.version = Variables.userAgent  # Arg ...
+# Removed urllib.request.URLopener.version setting - now using requests library
 
 from ui.PlayOnLinuxWindow import PlayOnLinuxWindow
 from setupwindow.Downloader import Downloader
@@ -577,8 +576,12 @@ class POL_SetupFrame(PlayOnLinuxWindow):
             while (self.i <= len(self.item_check)):
                 self.item_check[self.i].Destroy()
                 self.i += 1
-        except:
+        except (IndexError, AttributeError) as e:
+            # Expected when we reach the end of the list or items are already destroyed
             pass
+        except Exception as e:
+            # Log unexpected errors but continue cleanup
+            print(f"Warning: Unexpected error during widget cleanup: {e}")
         self.item_check = []
 
         # Now we can rebuild safely the widget

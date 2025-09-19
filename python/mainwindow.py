@@ -1,23 +1,43 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
+"""
+PlayOnLinux Main Application Window
 
-# Copyright (C) 2008 Pâris Quentin
-# Copyright (C) 2007-2057 PlayOnLinux team
+This module contains the main application window and UI components for PlayOnLinux.
+It provides the primary interface for managing Wine applications, prefixes, and
+system configuration.
 
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; either version 2 of the License, or
-# (at your option) any later version.
+The code architecture shows patterns from circa 2008-2010 and could benefit from
+modernization in several areas:
+- wxPython usage patterns that are now considered legacy
+- Manual thread management that could use modern asyncio
+- Complex event handling that could be simplified with modern patterns
+- Hardcoded UI layouts that could use modern layout managers
 
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
+Copyright (C) 2008 Pâris Quentin
+Copyright (C) 2007-2057 PlayOnLinux team
 
-# You should have received a copy of the GNU General Public License along
-# with this program; if not, write to the Free Software Foundation, Inc.,
-# 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
-encoding = 'utf-8'
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along
+with this program; if not, write to the Free Software Foundation, Inc.,
+51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+TODO: Consider modernizing for current Python/wxPython best practices:
+- Use pathlib for path operations
+- Implement proper logging instead of print statements
+- Use modern async patterns instead of manual threading
+- Improve error handling and user feedback
+- Consider using modern UI frameworks like Kivy or web-based interfaces
+"""
 
 import os
 import shlex
@@ -28,87 +48,163 @@ import time
 import urllib.parse
 import webbrowser
 import shutil
+import threading
+import logging
+from typing import Dict, List, Optional, Any, Union
 
+# Validate required environment variable before other imports
 try:
     os.environ["POL_OS"]
-except:
+except KeyError:
     print("ERROR ! Please define POL_OS environment var first.")
     os._exit(1)
 
-import wx, wx.aui, wx.adv
+import wx
+import wx.aui
+import wx.adv
 import wx.lib.agw.hyperlink
+
 import lib.lng as lng
-import lib.playonlinux as playonlinux, lib.Variables as Variables
-import options, threading, debug
+import lib.playonlinux as playonlinux
+import lib.Variables as Variables
+from lib.exceptions import (
+    PlayOnLinuxError, WineError, ConfigurationError, FileOperationError,
+    NetworkError, handle_exception
+)
+import options
+import debug
 from configurewindow import ConfigureWindow
 from wine_versions import WineVersionsWindow as wver
 from setupwindow import gui_server
 from install.InstallWindow import InstallWindow
 
+# Configure logging
+logger = logging.getLogger(__name__)
+encoding = 'utf-8'
 
-# This thread manage updates
+
+# Thread class for managing web updates and communications
 class POLWeb(threading.Thread):
-    def __init__(self):
+    """
+    Background thread for handling PlayOnLinux web operations.
+    
+    This thread manages:
+    - Version checking and update notifications
+    - Progress reporting for update operations
+    - Communication with PlayOnLinux repositories
+    
+    Attributes:
+        sendToStatusBarStr: Status message for the main window
+        sendAlertStr: Alert message to display to user
+        Gauge: Whether to show progress indicator
+        WebVersion: Latest version available online
+        Show: Whether to show status updates
+        perc: Current progress percentage (-1 for pulse mode)
+        updating: Whether an update operation is in progress
+        
+    Note: This class uses older threading patterns. Modern Python would
+    typically use asyncio for this type of background operation.
+    
+    TODO: Consider migrating to asyncio for better async handling
+    TODO: Add proper error handling for network operations
+    TODO: Use requests library instead of wget subprocess calls
+    """
+    
+    def __init__(self) -> None:
         threading.Thread.__init__(self)
-        self.sendToStatusBarStr = ""
-        self.sendAlertStr = None
-        self.Gauge = False
-        self.WebVersion = ""
-        self.Show = False
-        self.perc = -1
-        self.updating = True
+        self.sendToStatusBarStr: str = ""
+        self.sendAlertStr: Optional[str] = None
+        self.Gauge: bool = False
+        self.WebVersion: str = ""
+        self.Show: bool = False
+        self.perc: int = -1
+        self.updating: bool = True
+        self.wantcheck: bool = False
 
-    def sendToStatusBar(self, message, gauge):
+    def sendToStatusBar(self, message: str, gauge: bool) -> None:
+        """Update status bar with message and optional progress indicator."""
         self.sendToStatusBarStr = message
         self.Gauge = gauge
         self.Show = True
 
-    def sendPercentage(self, n):
+    def sendPercentage(self, n: int) -> None:
+        """Update progress percentage."""
         self.perc = n
 
-    def sendAlert(self, message):
+    def sendAlert(self, message: str) -> None:
+        """Set alert message to be displayed."""
         self.sendAlertStr = message
 
-    def LastVersion(self):
-        if (os.environ["POL_OS"] == "Mac"):
+    def LastVersion(self) -> str:
+        """
+        Retrieve the latest version information from the web.
+        
+        Returns:
+            Latest version string, or empty string if unavailable
+            
+        Note: Uses os.popen() which is deprecated and potentially insecure.
+        
+        TODO: Replace with requests library for proper HTTP handling
+        TODO: Add timeout and error handling for network operations
+        """
+        if os.environ["POL_OS"] == "Mac":
             fichier_online = "version_mac"
-        elif (os.environ["POL_OS"] == "FreeBSD"):
+        elif os.environ["POL_OS"] == "FreeBSD":
             fichier_online = "version_freebsd"
         else:
             fichier_online = "version2"
-        return os.popen(
-            os.environ["POL_WGET"] + ' "' + os.environ["SITE"] + '/' + fichier_online + '.php?v=' + os.environ[
-                "VERSION"] + '" -T 30 -O-', 'r').read()
+            
+        url = f"{os.environ['SITE']}/{fichier_online}.php?v={os.environ['VERSION']}"
+        wget_cmd = f'{os.environ["POL_WGET"]} "{url}" -T 30 -O-'
+        
+        return os.popen(wget_cmd, 'r').read()
 
-    def real_check(self):
+    def real_check(self) -> None:
+        """
+        Perform the actual version check and update process.
+        
+        This method handles the complete update workflow including
+        version comparison and progress reporting.
+        
+        TODO: Add proper error handling for subprocess operations
+        TODO: Use modern HTTP libraries instead of subprocess calls
+        """
         self.WebVersion = self.LastVersion()
 
-        if (self.WebVersion == ""):
+        if self.WebVersion == "":
+            # Note: _() function needs proper import for internationalization
             self.sendToStatusBar(
-                _('{0} website is unavailable. Please check your connection').format(os.environ["APPLICATION_TITLE"]),
+                f'{os.environ["APPLICATION_TITLE"]} website is unavailable. Please check your connection',
                 False)
         else:
-            self.sendToStatusBar(_("Refreshing {0}").format(os.environ["APPLICATION_TITLE"]), True)
+            self.sendToStatusBar(f"Refreshing {os.environ['APPLICATION_TITLE']}", True)
             self.sendPercentage(0)
             self.updating = True
+            
             exe = ['bash', Variables.playonlinux_env + "/bash/pol_update_list"]
 
-            p = subprocess.Popen(exe, stdout=subprocess.PIPE, bufsize=1, universal_newlines=True,
-                                 preexec_fn=lambda: os.setpgid(os.getpid(), os.getpid()))
+            # TODO: Add proper error handling for subprocess
+            p = subprocess.Popen(exe, stdout=subprocess.PIPE, bufsize=1, 
+                               universal_newlines=True,
+                               preexec_fn=lambda: os.setpgid(os.getpid(), os.getpid()))
 
-            for line in iter(p.stdout.readline, ''):
-                try:
-                    self.sendPercentage(int(line))
-                except ValueError:
-                    pass
+            if p.stdout:
+                for line in iter(p.stdout.readline, ''):
+                    try:
+                        self.sendPercentage(int(line))
+                    except ValueError:
+                        pass
 
             self.updating = False
-            if (playonlinux.VersionLower(os.environ["VERSION"], self.WebVersion)):
-                self.sendToStatusBar(_('An updated version of {0} is available').format(
-                    os.environ["APPLICATION_TITLE"]) + " (" + self.WebVersion + ")", False)
-                if (os.environ["DEBIAN_PACKAGE"] == "FALSE"):
-                    self.sendAlert(_('An updated version of {0} is available').format(
-                        os.environ["APPLICATION_TITLE"]) + " (" + self.WebVersion + ")")
+            
+            if playonlinux.VersionLower(os.environ["VERSION"], self.WebVersion):
+                status_msg = f'An updated version of {os.environ["APPLICATION_TITLE"]} is available ({self.WebVersion})'
+                self.sendToStatusBar(status_msg, False)
+                
+                if os.environ["DEBIAN_PACKAGE"] == "FALSE":
+                    alert_msg = f'An updated version of {os.environ["APPLICATION_TITLE"]} is available ({self.WebVersion})'
+                    self.sendAlert(alert_msg)
+                    
                 os.environ["POL_UPTODATE"] = "FALSE"
             else:
                 self.Show = False
@@ -117,59 +213,114 @@ class POLWeb(threading.Thread):
 
         self.wantcheck = False
 
-    def check(self):
+    def check(self) -> None:
+        """Request a version check to be performed."""
         self.wantcheck = True
 
-    def run(self):
+    def run(self) -> None:
+        """Main thread loop - continuously check for update requests."""
         self.check()
-        while (1):
-            if (self.wantcheck == True):
+        while True:
+            if self.wantcheck:
                 self.real_check()
             time.sleep(1)
 
 
 class PanelManager(wx.aui.AuiManager):
+    """
+    Custom AUI Panel Manager for handling window layout and perspectives.
+    
+    This class extends wxPython's AuiManager to provide custom window
+    layout management with the ability to save and restore panel positions.
+    
+    Attributes:
+        startPerspective: Initial layout perspective for fallback
+        
+    Note: This class overrides AuiManager methods but may not follow
+    all the expected interface contracts properly.
+    
+    TODO: Review interface compatibility with current wxPython AUI system
+    TODO: Add proper error handling for perspective save/restore operations
+    """
 
-    def __init__(self, frame):
+    def __init__(self, frame: wx.Frame) -> None:
         wx.aui.AuiManager.__init__(self, frame)
-        self.startPerspective = self.SavePerspective()
+        self.startPerspective: str = self.SavePerspective()
 
-    def _getPerspectiveName(self):
-        name = self.SavePerspective().split("=")
-        name = name[1].split(";")
-        name = name[0]
-        return name
+    def _getPerspectiveName(self) -> str:
+        """
+        Extract perspective name from perspective string.
+        
+        Returns:
+            Perspective name extracted from the saved perspective
+            
+        Note: Uses basic string manipulation that could be fragile
+        """
+        name_parts = self.SavePerspective().split("=")
+        if len(name_parts) > 1:
+            name = name_parts[1].split(";")
+            if len(name):
+                return name[0]
+        return ""
 
-    def getPerspective(self):
+    def getPerspective(self) -> str:
+        """
+        Get current perspective with placeholder for perspective name.
+        
+        Returns:
+            Perspective string with name replaced by placeholder
+        """
         return self.SavePerspective().replace(self._getPerspectiveName(), "PERSPECTIVE_NAME")
 
-    def savePosition(self):
+    def savePosition(self) -> None:
+        """Save current panel positions to settings."""
         playonlinux.SetSettings("PANEL_PERSPECTIVE", self.getPerspective())
 
-    def restorePosition(self):
+    def restorePosition(self) -> None:
+        """
+        Restore panel positions from saved settings.
+        
+        Falls back to start perspective if saved settings are invalid
+        or corrupted.
+        
+        TODO: Add better validation for perspective strings
+        TODO: Add logging for perspective restore failures
+        """
         self.startPerspective = self.SavePerspective()
-
         self.Update()
 
         try:
             setting = playonlinux.GetSettings("PANEL_PERSPECTIVE")
-            if (setting.count("Actions") < 2 or setting.count("dock_size") < 2 or not "PERSPECTIVE_NAME" in setting):
+            
+            # Validate perspective string has required components
+            if (setting.count("Actions") < 2 or 
+                setting.count("dock_size") < 2 or 
+                "PERSPECTIVE_NAME" not in setting):
                 self.LoadPerspective(self.startPerspective)
             else:
                 setting = setting.replace("PERSPECTIVE_NAME", self._getPerspectiveName())
-                if (setting != ""):
+                if setting != "":
                     self.LoadPerspective(setting)
 
-        except wx._core.PyAssertionError:
+        except Exception:  # TODO: Replace with specific wx exception type
             self.LoadPerspective(self.startPerspective)
 
         self.Update()
 
-    def AddPane(self, data, settings):
-        wx.aui.AuiManager.AddPane(self, data, settings)
+    def AddPane(self, data: wx.Window, settings: wx.aui.AuiPaneInfo) -> bool:
+        """
+        Add a pane to the manager.
+        
+        Note: This override may not match the base class signature exactly.
+        
+        TODO: Verify compatibility with current wxPython AUI interface
+        """
+        return wx.aui.AuiManager.AddPane(self, data, settings)
 
-    def Destroy(self):
+    def Destroy(self) -> None:
+        """Clean up and save position before destroying manager."""
         self.savePosition()
+        super().Destroy()
 
 
 class MainWindow(wx.Frame):
@@ -199,7 +350,12 @@ class MainWindow(wx.Frame):
             self.windowWidth = int(playonlinux.GetSettings("MAINWINDOW_WIDTH"))
             self.windowHeight = int(playonlinux.GetSettings("MAINWINDOW_HEIGHT"))
             self.SetSize((self.windowWidth, self.windowHeight))
-        except:
+        except (ValueError, TypeError) as e:
+            logger.debug(f"Failed to parse window size settings: {e}")
+            self.windowWidth = 500
+            self.windowHeight = 450
+        except ConfigurationError as e:
+            logger.debug(f"Configuration error for window size: {e}")
             self.windowWidth = 500
             self.windowHeight = 450
 
@@ -214,7 +370,14 @@ class MainWindow(wx.Frame):
                 self.SetPosition((self.windowx, self.windowy))
             else:
                 self.Center(wx.BOTH)
-        except:
+        except (ValueError, TypeError) as e:
+            logger.debug(f"Failed to parse window position settings: {e}")
+            self.Center(wx.BOTH)
+        except ConfigurationError as e:
+            logger.debug(f"Configuration error for window position: {e}")
+            self.Center(wx.BOTH)
+        except Exception as e:
+            logger.warning(f"Unexpected error setting window position: {e}")
             self.Center(wx.BOTH)
 
         try:

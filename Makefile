@@ -28,15 +28,15 @@ ifeq ($(shell uname -s),Darwin)
 else
     CFLAGS ?= -O2 
     LFLAGS ?= -lGL -lX11
-    PYTHON = python2 -m py_compile
+    PYTHON = python3 -m py_compile
     SED = sed -i
 endif
 CC = gcc $(CFLAGS)
 GZIP = gzip
 SHELL := /bin/bash
 
-PREFIX ?= /usr
-DESTDIR ?= # root dir
+PREFIX ?= /
+DESTDIR ?= ~/.pol/# root dir
 
 sharedir := $(DESTDIR)$(PREFIX)/share
 bindir := $(DESTDIR)$(PREFIX)/bin

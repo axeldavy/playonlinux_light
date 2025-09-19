@@ -18,52 +18,92 @@
 # with this program; if not, write to the Free Software Foundation, Inc.,
 # 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-import os, subprocess, getopt, sys, urllib.request, signal, socket
+import os, subprocess, getopt, sys, signal, socket
 import wx, time, re
 import webbrowser, shutil
 import threading, time, codecs
 from select import select
+from typing import List
+from pathlib import Path
+
+import requests
 
 import lib.Variables as Variables
 import lib.lng as lng
 import lib.playonlinux as playonlinux
 
 class getPlugins(threading.Thread):
-    def __init__(self):
+    """
+    Thread-based Wine package fetcher using modern HTTP operations.
+    
+    This class fetches available Wine packages from remote servers using
+    requests library for robust HTTP handling.
+    """
+    
+    def __init__(self) -> None:
         threading.Thread.__init__(self)
         self.thread_message = "#WAIT#"
-        self.versions = []
+        self.versions: List[str] = []
+        self.thread_running = False
         self.start()
 
-    def download(self, game):
+    def download(self, game: str) -> None:
+        """Request download of game description."""
         self.getDescription = game
 
-    def run(self):
+    def run(self) -> None:
+        """Main thread loop for fetching Wine packages."""
         self.thread_running = True
-        while(self.thread_running):
-            if(self.thread_message == "get"):
-                try :
+        
+        while self.thread_running:
+            if self.thread_message == "get":
+                try:
                     url = 'http://mulx.playonlinux.com/wine/linux-i386/LIST'
-                    req = urllib.request.Request(url)
-                    handle = urllib.request.urlopen(req)
+                    
+                    # Use requests for modern HTTP handling
+                    response = requests.get(
+                        url,
+                        timeout=10,
+                        headers={'User-Agent': getattr(Variables, 'userAgent', 'PlayOnLinux')}
+                    )
+                    response.raise_for_status()
+                    
                     time.sleep(1)
-                    available_versions = handle.read()
-                    available_versions = available_versions.split("\n")
-                    self.i = 0
-                    self.versions_ = []
-                    while(self.i < len(available_versions) - 1):
-                        informations = available_versions[self.i].split(";")
-                        version = informations[1]
-                        package = informations[0]
-                        sha1sum = informations[2]
-                        if(not os.path.exists(Variables.playonlinux_rep+"/WineVersions/"+version)):
-                            self.versions_.append(version)
-                        self.i += 1
-                    self.versions_.reverse()
-                    self.versions = self.versions_[:]
-
+                    available_versions = response.text.strip().split("\n")
+                    
+                    versions_list = []
+                    wine_versions_path = Path(Variables.playonlinux_rep) / "WineVersions"
+                    
+                    for line in available_versions[:-1]:  # Skip last empty line
+                        if not line.strip():
+                            continue
+                            
+                        parts = line.split(";")
+                        if len(parts) >= 3:
+                            package, version, sha1sum = parts[0], parts[1], parts[2]
+                            
+                            # Check if version is already installed using pathlib
+                            version_path = wine_versions_path / version
+                            if not version_path.exists():
+                                versions_list.append(version)
+                    
+                    versions_list.reverse()
+                    self.versions = versions_list[:]
                     self.thread_message = "Ok"
-                except :
+                    
+                except requests.exceptions.Timeout:
+                    time.sleep(1)
+                    self.thread_message = "Err"
+                    self.versions = ["Wine packages website timeout"]
+                except requests.exceptions.ConnectionError:
+                    time.sleep(1)
+                    self.thread_message = "Err"
+                    self.versions = ["Wine packages website connection error"]
+                except requests.exceptions.RequestException:
+                    time.sleep(1)
+                    self.thread_message = "Err"
+                    self.versions = ["Wine packages website is unavailable"]
+                except Exception:
                     time.sleep(1)
                     self.thread_message = "Err"
                     self.versions = ["Wine packages website is unavailable"]
