@@ -18,14 +18,17 @@
 # with this program; if not, write to the Free Software Foundation, Inc.,
 # 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+import asyncio
+import dearcygui as dcg
+import imageio
 import os
+import natsort
 import shutil
 import subprocess
+import traceback
 from typing import Any
 
-import wx
-import natsort
-
+from context import POLContext, create_context
 import lib.Variables as Variables
 import lib.lng
 import lib.playonlinux as playonlinux
@@ -36,7 +39,7 @@ from wine_versions.WineVersionsTools import fetchUserOS, fetch_supported_archs
 lib.lng.Lang()
 
 
-class WineVersionsWindow(wx.Frame):
+class WineVersionsWindow(dcg.Window):
     """
     Main window for managing Wine versions in PlayOnLinux.
     
@@ -45,7 +48,7 @@ class WineVersionsWindow(wx.Frame):
     managing both available and installed Wine versions.
     """
     
-    def __init__(self, parent: wx.Window | None, id: int, title: str) -> None:
+    def __init__(self, context: POLContext, **kwargs) -> None:
         """
         Initialize the Wine Versions window.
         
@@ -54,29 +57,19 @@ class WineVersionsWindow(wx.Frame):
             id: Window identifier
             title: Window title text
         """
-        wx.Frame.__init__(self,
-                          parent,
-                          -1,
-                          title,
-                          size=(750, 400 + Variables.windows_add_size),
-                          style=wx.CLOSE_BOX | wx.CAPTION | wx.MINIMIZE_BOX)
-        self.timer: wx.Timer = wx.Timer(self, 1)
-        self.SetIcon(wx.Icon(Variables.playonlinux_env + "/etc/playonlinux.png", wx.BITMAP_TYPE_ANY))
+        super().__init__(context, primary=True, **kwargs)
         self.wine_version_fetcher: WineVersionFetcher = WineVersionFetcher(fetchUserOS())
 
-        self.notebook: WineVersionsNotebook = WineVersionsNotebook(self)
-        self.sizer: wx.BoxSizer = wx.BoxSizer(wx.VERTICAL)
-        self.sizer.Add(self.notebook, 15, wx.EXPAND | wx.ALL, 2)
+        self.notebook: WineVersionsNotebook = WineVersionsNotebook(context, parent=self)
 
         for available_arch in fetch_supported_archs():
             self.notebook.add_architecture_tab(available_arch)
 
-        self.last_checksum: str | None = None
+        self.last_checksum: int | None = None
         self.notebook.on_install_handler = self.install_wine_version
         self.notebook.on_remove_handler = self.remove_wine_version
 
-        self.Bind(wx.EVT_TIMER, self.detect_changes, self.timer)
-        self.timer.Start(1000)
+        context.queue.submit_threadsafe(self.detect_changes)
 
     def on_available_wine_versions_downloaded(self, versions_per_architecture: dict[str, list[dict[str, Any]]]) -> None:
         """
@@ -97,7 +90,7 @@ class WineVersionsWindow(wx.Frame):
                 available_versions = available_versions[:]
 
                 for version in available_versions:
-                    wx.CallAfter(self.notebook.add_available_version, architecture, version)
+                    self.context.queue.submit_threadsafe(self.notebook.add_available_version, architecture, version)
 
     def on_installed_wine_versions_downloaded(self, versions_per_architecture: dict[str, list[dict[str, Any]]]) -> None:
         """
@@ -118,7 +111,7 @@ class WineVersionsWindow(wx.Frame):
                 installed_versions = installed_versions[:]
 
                 for version in installed_versions:
-                    wx.CallAfter(self.notebook.add_installed_version, architecture, version)
+                    self.context.queue.submit_threadsafe(self.notebook.add_installed_version, architecture, version)
 
     def handle_error(self, error: Exception) -> None:
         """
@@ -127,7 +120,7 @@ class WineVersionsWindow(wx.Frame):
         Args:
             error: The exception that occurred
         """
-        print(error)
+        dcg.os.show_message_box(self.context, title="Wine Version Error", message="\n".join(traceback.format_exception(error)))
 
     def refresh(self) -> None:
         """
@@ -142,7 +135,7 @@ class WineVersionsWindow(wx.Frame):
         self.wine_version_fetcher.fetch_all_available_wine_version(self.on_available_wine_versions_downloaded, self.handle_error)
         self.wine_version_fetcher.fetch_all_installed_wine_version(self.on_installed_wine_versions_downloaded, self.handle_error)
 
-    def detect_changes(self, event: wx.TimerEvent) -> None:
+    async def detect_changes(self) -> None:
         """
         Detect changes in installed Wine versions and refresh if needed.
         
@@ -152,11 +145,14 @@ class WineVersionsWindow(wx.Frame):
         Args:
             event: Timer event that triggered this method
         """
-        checksum = self.wine_version_fetcher.calculate_installed_hash()
+        while self.context.running:
+            checksum = self.wine_version_fetcher.calculate_installed_hash()
 
-        if self.last_checksum != checksum:
-            self.last_checksum = checksum
-            self.refresh()
+            if self.last_checksum != checksum:
+                self.last_checksum = checksum
+                self.refresh()
+
+            await asyncio.sleep(1)  # Sleep for a while before checking again
 
 
     def remove_wine_version(self, architecture: str, version: str) -> None:
@@ -174,9 +170,14 @@ class WineVersionsWindow(wx.Frame):
         message = _('Are you sure you want to delete wine {0}?').format(version)
         if version in used_version:
             message += "\n" + _('This version is CURRENTLY IN USE')
-        if (wx.YES == wx.MessageBox(message, os.environ["APPLICATION_TITLE"],
-                                    style=wx.YES_NO | wx.ICON_QUESTION)):
-            shutil.rmtree(Variables.playonlinux_rep + "/wine/" + fetchUserOS() + "-" + architecture + "/" + version)
+        with dcg.Window(self.context, popup=True, label=_('Confirm Removal')) as popup:
+            dcg.Text(self.context, value=message)
+            with dcg.HorizontalLayout(self.context, alignment_mode=dcg.Alignment.CENTER):
+                def on_yes(architecture: str = architecture, version: str = version) -> None:
+                    shutil.rmtree(Variables.playonlinux_rep + "/wine/" + fetchUserOS() + "-" + architecture + "/" + version)
+                    popup.delete_item()
+                dcg.Button(self.context, label=_('Yes'), callback=on_yes)
+                dcg.Button(self.context, label=_('No'), callback=popup.delete_item)
 
 
     def install_wine_version(self, architecture: str, version: str) -> None:
@@ -211,19 +212,6 @@ class WineVersionsWindow(wx.Frame):
         return (used_versions)
 
 
-    def close(self, event: wx.CloseEvent) -> None:
-        """
-        Handle window close event.
-        
-        Args:
-            event: Close event that triggered this method
-        """
-        self.download32.thread_running = False
-        if (os.environ["AMD64_COMPATIBLE"] == "True"):
-            self.download64.thread_running = False
-
-        self.Destroy()
-
     def Destroy(self) -> bool:
         """
         Clean up resources when destroying the window.
@@ -231,5 +219,15 @@ class WineVersionsWindow(wx.Frame):
         Returns:
             True if the window was successfully destroyed
         """
-        self.timer.Stop()
-        return super().Destroy()
+        self.context.running = False
+        return True
+
+def create_wine_versions_window(parent: Any, id: int, title: str, **kwargs) -> WineVersionsWindow:
+    context: POLContext = create_context()
+    window = WineVersionsWindow(context, **kwargs)
+    icon = imageio.imread(Variables.playonlinux_env + "/etc/playonlinux.png")
+    context.viewport.icon = icon
+    context.viewport.close_callback = window.Destroy
+    context.configure(title=title, width=400 + Variables.windows_add_size, height=750)
+    context.start()
+    return window

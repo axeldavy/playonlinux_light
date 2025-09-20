@@ -1,8 +1,9 @@
+from collections.abc import Callable
 import json
 import os
 import threading
 import traceback
-from typing import Dict, List, Any, Callable
+from typing import Any
 
 import requests
 from pathlib import Path
@@ -68,14 +69,14 @@ class WineVersionFetcher:
         except Exception as e:
             error(f"Unexpected error: {traceback.format_exc()}")
 
-    def _sync_fetch_all_installed_wine_version(self) -> Dict[str, List[Dict[str, str]]]:
+    def _sync_fetch_all_installed_wine_version(self) -> dict[str, list[dict[str, str]]]:
         """
         Fetch all locally installed Wine versions using pathlib for robust path handling.
         
         Returns:
-            Dictionary mapping architectures to lists of installed Wine versions
+            dictionary mapping architectures to lists of installed Wine versions
         """
-        architectures: Dict[str, List[Dict[str, str]]] = {}
+        architectures: dict[str, list[dict[str, str]]] = {}
         
         for architecture in fetch_supported_archs():
             wine_folder = f"{fetchUserOS()}-{architecture}"
@@ -110,17 +111,17 @@ class WineVersionFetcher:
         except Exception as e:
             error(f"Error fetching installed Wine versions: {traceback.format_exc()}")
 
-    def _convert_phoenicis_wine_versions_to_v4(self, wine_distributions: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    def _convert_phoenicis_wine_versions_to_v4(self, wine_distributions: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
         """
         Convert versions from Phoenicis format into POL/POM 4 compatible format.
         
         Args:
-            wine_distributions: List of Wine distribution data from Phoenicis API
+            wine_distributions: list of Wine distribution data from Phoenicis API
             
         Returns:
-            Dictionary mapping architectures to Wine version information
+            dictionary mapping architectures to Wine version information
         """
-        architectures: Dict[str, List[Dict[str, Any]]] = {}
+        architectures: dict[str, list[dict[str, Any]]] = {}
         
         for wine_distribution in wine_distributions:
             name = wine_distribution["name"]

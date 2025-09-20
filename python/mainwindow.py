@@ -39,6 +39,7 @@ TODO: Consider modernizing for current Python/wxPython best practices:
 - Consider using modern UI frameworks like Kivy or web-based interfaces
 """
 
+import dearcygui as dcg
 import os
 import shlex
 import signal
@@ -656,6 +657,9 @@ class MainWindow(wx.Frame):
         self.Bind(wx.EVT_SIZE, self.ResizeWindow)
         self._mgr.restorePosition()
 
+        # Wine version menu
+        self._wversion: dcg.Window | None = None
+
     def ResizeWindow(self, e):
         self.UpdateGaugePos()
         self.UpdateSearchHackSize()
@@ -1193,14 +1197,9 @@ class MainWindow(wx.Frame):
             self.installFrame.Show(True)
 
     def WineVersion(self, event):
-        try:
-            self.wversion.Show()
-            self.wversion.SetFocus()
-        except:
-            self.wversion = wver.WineVersionsWindow(None, -1,
+        if self._wversion is None or self._wversion.context.running is False:
+            self._wversion = wver.create_wine_versions_window(None, -1,
                                                     _('{0} wine versions manager').format(os.environ["APPLICATION_TITLE"]))
-            self.wversion.Center(wx.BOTH)
-            self.wversion.Show(True)
 
     def GetSelectedProgram(self):
         return self.list_game.GetItemText(self.list_game.GetSelection())

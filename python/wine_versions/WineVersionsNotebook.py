@@ -1,13 +1,13 @@
-import wx
 from collections.abc import Callable
+import dearcygui as dcg
+import typing
 
 from lib import Variables
 
-## FIXME: Refactor this code later
-from wine_versions.WineVersionsTools import fetch_supported_archs
+from context import POLContext
 
 
-class WineVersionsNotebook(wx.Notebook):
+class WineVersionsNotebook(dcg.ChildWindow):
     """
     A notebook widget for managing Wine versions across different architectures.
     
@@ -16,135 +16,36 @@ class WineVersionsNotebook(wx.Notebook):
     installed Wine versions, and install/uninstall them.
     """
 
-    def __init__(self, parent: wx.Window) -> None:
+    def __init__(self, context: POLContext, **kwargs) -> None:
         """
         Initialize the Wine Versions notebook.
-        
-        Args:
-            parent: Parent window widget
         """
-        self.notebook = wx.Notebook.__init__(self, parent, -1)
-        self.images_onglets = wx.ImageList(16, 16)
-        self.images_onglets.Add(wx.Bitmap(Variables.playonlinux_env + "/etc/onglet/wine.png"))
+        kwargs.setdefault("width", "fillx")
+        kwargs.setdefault("height", "filly")
+        kwargs.setdefault('no_scrollbar', True)
 
-        self.SetImageList(self.images_onglets)
+        super().__init__(context, **kwargs)
 
-        self.sizers: dict[str, wx.Sizer] = {}
-        self.image_list: wx.ImageList = self._create_image_list()
-        self.available_wine_versions_tree_selector: dict[str, wx.TreeCtrl] = {}
-        self.waitPanel: dict[str, wx.Panel] = {}
-        self.installed_wine_versions_tree_selector: dict[str, wx.TreeCtrl] = {}
-        self.button_uninstall: dict[str, wx.Button] = {}
-        self.button_install: dict[str, wx.Button] = {}
-        self.boxSizers: dict[str, wx.BoxSizer] = {}
-        self.panels: dict[str, wx.Panel] = {}
-        self.available_wine_version_roots: dict[str, wx.TreeItemId] = {}
-        self.installed_wine_version_roots: dict[str, wx.TreeItemId] = {}
-        self.number_of_available_versions: dict[str, int] = {}
-        self.number_of_installed_versions: dict[str, int] = {}
+        # Load images for icons
+        self._wine_package_texture: dcg.Texture = context.load_image_texture(
+            Variables.playonlinux_env + "/etc/install/wine-packages.png"
+        )
+        self._wine_in_use_texture: dcg.Texture = context.load_image_texture(
+            Variables.playonlinux_env + "/etc/install/wine-in-use.png"
+        )
+        self._image_onglet_texture: dcg.Texture = context.load_image_texture(
+            Variables.playonlinux_env + "/etc/onglet/wine.png"
+        )
+
+        self._tab_bar = dcg.TabBar(context, parent=self, width="fillx", height="filly")
+        self._available_wine_versions_selectors: dict[str, dcg.VerticalLayout] = {}
+        self._installed_wine_versions_selectors: dict[str, dcg.VerticalLayout] = {}
+        self._button_uninstall: dict[str, dcg.Button] = {}
+        self._button_install: dict[str, dcg.Button] = {}
+        self._panels: dict[str, dcg.Tab] = {}
+
         self.on_install_handler: Callable[[str, str], None] | None = None
         self.on_remove_handler: Callable[[str, str], None] | None = None
-
-    def _create_image_list(self) -> wx.ImageList:
-        """
-        Create an image list for tree control icons.
-        
-        Returns:
-            ImageList containing icons for wine packages and in-use indicators
-        """
-        image_list = wx.ImageList(22, 22)
-        image_list.Add(wx.Bitmap(Variables.playonlinux_env + "/etc/install/wine-packages.png"))
-        image_list.Add(wx.Bitmap(Variables.playonlinux_env + "/etc/install/wine-in-use.png"))
-        return image_list
-
-    def _calculate_event_number(self, event_id: int, arch: str) -> int:
-        """
-        Calculate a unique event ID for a given base ID and architecture.
-        
-        Args:
-            event_id: Base event identifier
-            arch: Architecture name
-            
-        Returns:
-            Unique event ID for the architecture-specific event
-        """
-        return event_id + list(fetch_supported_archs()).index(arch) * 100
-
-    def _createInstalledWineVersionsPanel(self, architecture: str) -> None:
-        """
-        Create the panel showing installed Wine versions for a specific architecture.
-        
-        Args:
-            architecture: Target architecture (e.g., 'x86', 'amd64')
-        """
-        installedWineVersionsPanel = wx.Panel(self.panels[architecture], -1)
-        installedWineVersionsSizer = wx.BoxSizer(wx.VERTICAL)
-        installedWineVersionsPanel.SetSizer(installedWineVersionsSizer)
-        self.boxSizers[architecture].Add(installedWineVersionsPanel, 3, wx.EXPAND)
-        installedWineVersionsSizer.AddSpacer(10)
-        installedWineVersionsSizer.Add(wx.StaticText(installedWineVersionsPanel, -1, _("Installed Wine versions: ")), 0)
-        installedWineVersionsSizer.AddSpacer(10)
-        self.installed_wine_versions_tree_selector[architecture] = wx.TreeCtrl(installedWineVersionsPanel,
-                                                                               self._calculate_event_number(107, architecture),
-                                                                               style=wx.TR_HIDE_ROOT | wx.TR_FULL_ROW_HIGHLIGHT | Variables.widget_borders)
-        self.installed_wine_versions_tree_selector[architecture].SetImageList(self.image_list)
-        self.Bind(wx.EVT_TREE_SEL_CHANGED, lambda evt: self._on_select_installed_wine_version(architecture), id=self._calculate_event_number(107, architecture))
-
-        installedWineVersionsSizer.Add(self.installed_wine_versions_tree_selector[architecture], 1, wx.EXPAND)
-        installedWineVersionsSizer.AddSpacer(10)
-
-    def _createAvailableWineVersionsPanel(self, architecture: str) -> None:
-        """
-        Create the panel showing available Wine versions for a specific architecture.
-        
-        Args:
-            architecture: Target architecture (e.g., 'x86', 'amd64')
-        """
-        availableWineVersionsPanel = wx.Panel(self.panels[architecture], -1)
-        availableWineVersionsSizer = wx.BoxSizer(wx.VERTICAL)
-        availableWineVersionsPanel.SetSizer(availableWineVersionsSizer)
-        self.boxSizers[architecture].Add(availableWineVersionsPanel, 3, wx.EXPAND)
-        availableWineVersionsSizer.AddSpacer(10)
-        availableWineVersionsSizer.Add(wx.StaticText(availableWineVersionsPanel, -1, _("Available Wine versions: "), (5, 10)), 0)
-        availableWineVersionsSizer.AddSpacer(10)
-        self.available_wine_versions_tree_selector[architecture] = wx.TreeCtrl(availableWineVersionsPanel,
-                                                                               self._calculate_event_number(106, architecture),
-                                                                               style=wx.TR_HIDE_ROOT | wx.TR_FULL_ROW_HIGHLIGHT | Variables.widget_borders,
-                                                                               size=(320, 300), pos=(10, 35))
-        self.available_wine_versions_tree_selector[architecture].SetImageList(self.image_list)
-        self.Bind(wx.EVT_TREE_SEL_CHANGED, lambda evt: self._on_select_available_wine_version(architecture), id=self._calculate_event_number(106, architecture))
-
-        availableWineVersionsSizer.Add(self.available_wine_versions_tree_selector[architecture], 1, wx.EXPAND)
-        availableWineVersionsSizer.AddSpacer(10)
-
-    def _createButtonPanel(self, architecture: str) -> None:
-        """
-        Create the panel with install/uninstall buttons for a specific architecture.
-        
-        Args:
-            architecture: Target architecture (e.g., 'x86', 'amd64')
-        """
-        buttonsPanel = wx.Panel(self.panels[architecture], -1)
-        buttonsSizer = wx.BoxSizer(wx.VERTICAL)
-        buttonsPanel.SetSizer(buttonsSizer)
-
-        self.button_uninstall[architecture] = wx.Button(buttonsPanel, self._calculate_event_number(108, architecture), "<")
-        self.button_install[architecture] = wx.Button(buttonsPanel, self._calculate_event_number(109, architecture), ">")
-
-        buttonsSizer.AddStretchSpacer()
-        buttonsSizer.Add(self.button_uninstall[architecture], 0, wx.CENTER)
-        buttonsSizer.AddSpacer(10)
-        buttonsSizer.Add(self.button_install[architecture], 0, wx.CENTER)
-        buttonsSizer.AddStretchSpacer()
-
-        self.button_uninstall[architecture].Enable(False)
-        self.button_install[architecture].Enable(False)
-
-        self.Bind(wx.EVT_BUTTON, lambda evt: self._on_delete(architecture), id=self._calculate_event_number(108, architecture))
-        self.Bind(wx.EVT_BUTTON, lambda evt: self._on_install(architecture), id=self._calculate_event_number(109, architecture))
-
-
-        self.boxSizers[architecture].Add(buttonsPanel, 1, wx.EXPAND)
 
     def add_architecture_tab(self, arch: str = "x86") -> None:
         """
@@ -153,18 +54,23 @@ class WineVersionsNotebook(wx.Notebook):
         Args:
             arch: Architecture name (defaults to 'x86')
         """
-        self.panels[arch] = wx.Panel(self, -1)
+        with self._tab_bar:
+            with dcg.Tab(self.context, label=_("Wine versions") + " (" + arch + ")") as panel:
+                with dcg.HorizontalLayout(self.context, no_wrap=True, alignment_mode=dcg.Alignment.JUSTIFIED, width="fullx", height="filly"):
+                    with dcg.ChildWindow(self.context, width="0.4*fullx", height="filly", border=False, no_scroll_with_mouse=True, no_scrollbar=True):
+                        dcg.Text(self.context, value=_("Available Wine versions:"))
+                        with dcg.ChildWindow(self.context, width="fillx", height="filly"):
+                            self._available_wine_versions_selectors[arch] = dcg.VerticalLayout(self.context)
+                    with dcg.HorizontalLayout(self.context, alignment_mode=dcg.Alignment.CENTER, width="0.2*fullx", height="filly"):
+                        self._button_install[arch] = dcg.Button(self.context, label=">", enabled=False, callback=lambda s, t: self._on_install(arch))
+                        self._button_uninstall[arch] = dcg.Button(self.context, label="<", enabled=False, callback=lambda s, t: self._on_delete(arch))
+                    with dcg.ChildWindow(self.context, width="0.4*fullx", height="filly", border=False, no_scroll_with_mouse=True, no_scrollbar=True):
+                        dcg.Text(self.context, value=_("Installed Wine versions:"))
+                        with dcg.ChildWindow(self.context, width="fillx", height="filly"):
+                            self._installed_wine_versions_selectors[arch] = dcg.VerticalLayout(self.context)
 
-        self.boxSizers[arch] = wx.BoxSizer(wx.HORIZONTAL)
-        self.panels[arch].SetSizer(self.boxSizers[arch])
+            self._panels[arch] = panel
 
-        self.boxSizers[arch].AddSpacer(10)
-        self._createAvailableWineVersionsPanel(arch)
-        self._createButtonPanel(arch)
-        self._createInstalledWineVersionsPanel(arch)
-        self.boxSizers[arch].AddSpacer(10)
-
-        self.AddPage(self.panels[arch], _("Wine versions") + " (" + arch + ")", imageId=0)
 
     def clean_version_of_architecture(self, arch: str) -> None:
         """
@@ -173,12 +79,10 @@ class WineVersionsNotebook(wx.Notebook):
         Args:
             arch: Architecture to clean
         """
-        self.available_wine_versions_tree_selector[arch].DeleteAllItems()
-        self.installed_wine_versions_tree_selector[arch].DeleteAllItems()
-        self.available_wine_version_roots[arch] = self.available_wine_versions_tree_selector[arch].AddRoot("")
-        self.installed_wine_version_roots[arch] = self.installed_wine_versions_tree_selector[arch].AddRoot("")
-        self.number_of_available_versions[arch] = 0
-        self.number_of_installed_versions[arch] = 0
+        self._available_wine_versions_selectors[arch].children = []
+        self._installed_wine_versions_selectors[arch].children = []
+        self._button_install[arch].enabled = False
+        self._button_uninstall[arch].enabled = False
 
     def add_available_version(self, arch: str, version: str) -> None:
         """
@@ -188,8 +92,8 @@ class WineVersionsNotebook(wx.Notebook):
             arch: Target architecture
             version: Wine version name to add
         """
-        self.number_of_available_versions[arch] += 1
-        self.available_wine_versions_tree_selector[arch].AppendItem(self.available_wine_version_roots[arch], version, 0)
+        with self._available_wine_versions_selectors[arch]:
+            dcg.Selectable(self.context, label=version, user_data=arch, callback=lambda s, t: self._on_select_available_wine_version(t))
 
     def add_installed_version(self, arch: str, version: str) -> None:
         """
@@ -199,30 +103,50 @@ class WineVersionsNotebook(wx.Notebook):
             arch: Target architecture
             version: Wine version name to add
         """
-        self.number_of_installed_versions[arch] += 1
-        self.installed_wine_versions_tree_selector[arch].AppendItem(self.installed_wine_version_roots[arch], version, 0)
+        with self._installed_wine_versions_selectors[arch]:
+            dcg.Selectable(self.context, label=version, user_data=arch, callback=lambda s, t: self._on_select_installed_wine_version(t))
 
-    def _on_select_installed_wine_version(self, architecture: str) -> None:
+    def _on_select_installed_wine_version(self, item: dcg.baseItem) -> None:
         """
         Handle selection of an installed Wine version.
         
         Args:
-            architecture: Architecture of the selected version
+            item: The selected item
         """
-        self.available_wine_versions_tree_selector[architecture].UnselectAll()
-        self.button_uninstall[architecture].Enable(True)
-        self.button_install[architecture].Enable(False)
+        selectable: dcg.Selectable = typing.cast(dcg.Selectable, item)
+        architecture: str = typing.cast(str, selectable.user_data)
+        version: str = selectable.label
+        # Unselect the other versions
+        for selectable_item in self._installed_wine_versions_selectors[architecture].children:
+            if isinstance(selectable_item, dcg.Selectable) and selectable_item.label != version:
+                selectable_item.value = False
+        for selectable_item in self._available_wine_versions_selectors[architecture].children:
+            if isinstance(selectable_item, dcg.Selectable):
+                selectable_item.value = False
 
-    def _on_select_available_wine_version(self, architecture: str) -> None:
+        self._button_uninstall[architecture].enabled = True
+        self._button_install[architecture].enabled = False
+
+    def _on_select_available_wine_version(self, item: dcg.baseItem) -> None:
         """
         Handle selection of an available Wine version.
         
         Args:
-            architecture: Architecture of the selected version
+            item: The selected item
         """
-        self.installed_wine_versions_tree_selector[architecture].UnselectAll()
-        self.button_uninstall[architecture].Enable(False)
-        self.button_install[architecture].Enable(True)
+        selectable: dcg.Selectable = typing.cast(dcg.Selectable, item)
+        architecture: str = typing.cast(str, selectable.user_data)
+        version: str = selectable.label
+        # Unselect the other versions
+        for selectable_item in self._available_wine_versions_selectors[architecture].children:
+            if isinstance(selectable_item, dcg.Selectable) and selectable_item.label != version:
+                selectable_item.value = False
+        for selectable_item in self._installed_wine_versions_selectors[architecture].children:
+            if isinstance(selectable_item, dcg.Selectable):
+                selectable_item.value = False
+
+        self._button_install[architecture].enabled = True
+        self._button_uninstall[architecture].enabled = False
 
     def _on_install(self, architecture: str) -> None:
         """
@@ -231,9 +155,12 @@ class WineVersionsNotebook(wx.Notebook):
         Args:
             architecture: Architecture for which to install the selected version
         """
-        selected_version = self.available_wine_versions_tree_selector[architecture].GetItemText(self.available_wine_versions_tree_selector[architecture].GetSelection())
-        if self.on_install_handler is not None:
-            self.on_install_handler(architecture, selected_version)
+        for selectable_item in self._available_wine_versions_selectors[architecture].children:
+            if isinstance(selectable_item, dcg.Selectable) and selectable_item.value:
+                version = selectable_item.label
+                if self.on_install_handler is not None:
+                    self.on_install_handler(architecture, version)
+                break
 
     def _on_delete(self, architecture: str) -> None:
         """
@@ -242,6 +169,9 @@ class WineVersionsNotebook(wx.Notebook):
         Args:
             architecture: Architecture for which to uninstall the selected version
         """
-        selected_version = self.installed_wine_versions_tree_selector[architecture].GetItemText(self.installed_wine_versions_tree_selector[architecture].GetSelection())
-        if self.on_remove_handler is not None:
-            self.on_remove_handler(architecture, selected_version)
+        for selectable_item in self._installed_wine_versions_selectors[architecture].children:
+            if isinstance(selectable_item, dcg.Selectable) and selectable_item.value:
+                version = selectable_item.label
+                if self.on_remove_handler is not None:
+                    self.on_remove_handler(architecture, version)
+                break
