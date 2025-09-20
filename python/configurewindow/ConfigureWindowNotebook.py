@@ -1,6 +1,7 @@
 import os
 import shlex
 import subprocess
+from typing import Any
 
 import wx
 
@@ -9,20 +10,47 @@ from lib import playonlinux, Variables, wine
 
 
 class ConfigureWindowNotebook(wx.Notebook):
-    def __init__(self, parent):
-        self.packageList = PackageList()
+    """
+    Configuration notebook widget for PlayOnLinux applications and prefixes.
+    
+    This class provides a tabbed interface for configuring various aspects
+    of Wine applications and virtual drives, including general settings,
+    Wine configuration, packages, display settings, and miscellaneous options.
+    """
+    
+    def __init__(self, parent: wx.Window) -> None:
+        """
+        Initialize the configuration notebook.
+        
+        Args:
+            parent: Parent window widget
+        """
+        self.packageList: PackageList = PackageList()
         self.notebook = wx.Notebook.__init__(self, parent, -1)
-        self.typing = False
-        self.changing_selection = False
+        self.typing: bool = False
+        self.changing_selection: bool = False
 
-    def ChangeTitle(self, new_title):
+    def ChangeTitle(self, new_title: str) -> None:
+        """
+        Change the title of the current application configuration.
+        
+        Args:
+            new_title: New application title
+        """
         self.s_title = new_title
         self.s_prefix = playonlinux.getPrefix(self.s_title)
         self.changing_selection = True
         self.general_elements["name"].SetValue(new_title)
         self.changing = True
 
-    def winebash(self, command, new_env=None):
+    def winebash(self, command: str, new_env: dict[str, str] | None = None) -> None:
+        """
+        Execute a Wine command in the configured environment.
+        
+        Args:
+            command: Wine command to execute
+            new_env: Optional environment variables to set
+        """
         args = shlex.split(command)
         if (self.s_isPrefix == True):
             subprocess.Popen(["bash", Variables.playonlinux_env + "/bash/winebash", "--prefix",
@@ -32,42 +60,102 @@ class ConfigureWindowNotebook(wx.Notebook):
                 ["bash", Variables.playonlinux_env + "/bash/winebash", self.s_title] + args,
                 env=new_env)
 
-    def evt_winecfg(self, event):
+    def evt_winecfg(self, event: wx.CommandEvent) -> None:
+        """
+        Launch Wine configuration utility.
+        
+        Args:
+            event: Button click event
+        """
         self.winebash("winecfg")
 
-    def evt_regedit(self, event):
+    def evt_regedit(self, event: wx.CommandEvent) -> None:
+        """
+        Launch Wine registry editor.
+        
+        Args:
+            event: Button click event
+        """
         self.winebash("regedit")
 
-    def evt_cmd(self, event):
+    def evt_cmd(self, event: wx.CommandEvent) -> None:
+        """
+        Launch Wine command prompt.
+        
+        Args:
+            event: Button click event
+        """
         # http://bugs.winehq.org/show_bug.cgi?id=10063
         new_env = os.environ
         new_env["LANG"] = "C"
 
         self.winebash("wineconsole cmd", new_env)
 
-    def evt_taskmgr(self, event):
+    def evt_taskmgr(self, event: wx.CommandEvent) -> None:
+        """
+        Launch Wine task manager.
+        
+        Args:
+            event: Button click event
+        """
         self.winebash("taskmgr")
 
-    def evt_rep(self, event):
+    def evt_rep(self, event: wx.CommandEvent) -> None:
+        """
+        Repair the virtual drive by removing update timestamp and running wineboot.
+        
+        Args:
+            event: Button click event
+        """
         try:
             os.remove(os.environ["POL_USER_ROOT"] + "/wineprefix/" + self.s_prefix + "/.update-timestamp")
         except:
             pass
         self.winebash("wineboot")
 
-    def evt_wineboot(self, event):
+    def evt_wineboot(self, event: wx.CommandEvent) -> None:
+        """
+        Run Wine boot sequence.
+        
+        Args:
+            event: Button click event
+        """
         self.winebash("wineboot")
 
-    def evt_killall(self, event):
+    def evt_killall(self, event: wx.CommandEvent) -> None:
+        """
+        Kill all Wine processes.
+        
+        Args:
+            event: Button click event
+        """
         self.winebash("wineserver -k")
 
-    def evt_control(self, event):
+    def evt_control(self, event: wx.CommandEvent) -> None:
+        """
+        Launch Wine control panel.
+        
+        Args:
+            event: Button click event
+        """
         self.winebash("control")
 
-    def evt_config(self, event):
+    def evt_config(self, event: wx.CommandEvent) -> None:
+        """
+        Launch application-specific configuration wizard.
+        
+        Args:
+            event: Button click event
+        """
         subprocess.Popen(["bash", Variables.playonlinux_rep + "/configurations/configurators/" + self.s_title])
 
-    def install_package(self, event):
+    def install_package(self, event: wx.CommandEvent | wx.TreeEvent) -> None:
+        """
+        Install the selected package.
+        
+        Args:
+            event: Button click or tree activation event
+        """
         selectedPackageName = self.Menu.GetItemText(self.Menu.GetSelection())
         if selectedPackageName:
             selectedPackage = self.packageList.getPackageFromName(selectedPackageName)
@@ -79,7 +167,16 @@ class ConfigureWindowNotebook(wx.Notebook):
                 subprocess.Popen(["bash", Variables.playonlinux_env + "/bash/installpolpackages", "--prefix",
                                   self.s_prefix, selectedPackage])
 
-    def AddGeneralChamp(self, title, shortname, value, num):
+    def AddGeneralChamp(self, title: str, shortname: str, value: str, num: int) -> None:
+        """
+        Add a text input field to the general configuration panel.
+        
+        Args:
+            title: Label text for the field
+            shortname: Internal name for the field
+            value: Default value
+            num: Position number for layout
+        """
         self.general_elements[shortname + "_text"] = wx.StaticText(self.panelGeneral, -1, title,
                                                                    pos=(15, 19 + num * 40))
         self.general_elements[shortname] = wx.TextCtrl(self.panelGeneral, 200 + num, value, pos=(300, 23 + num * 40),
@@ -87,7 +184,17 @@ class ConfigureWindowNotebook(wx.Notebook):
 
     #       self.general_elements[shortname].SetValue(value)
 
-    def AddGeneralElement(self, title, shortname, elements, wine, num):
+    def AddGeneralElement(self, title: str, shortname: str, elements: list[str], wine: list[str], num: int) -> None:
+        """
+        Add a dropdown element to the general configuration panel.
+        
+        Args:
+            title: Label text for the element
+            shortname: Internal name for the element
+            elements: Display values for the dropdown
+            wine: Corresponding Wine values
+            num: Position number for layout
+        """
         if (shortname == "wineversion"):
             elements.insert(0, "System")
             wine.insert(0, "System")
@@ -115,7 +222,13 @@ class ConfigureWindowNotebook(wx.Notebook):
                                                                               pos=(522, 15 + num * 40), size=(21, 21),
                                                                               bitmap=self.addBitmap)
 
-    def General(self, nom):
+    def General(self, nom: str) -> None:
+        """
+        Create the general configuration tab.
+        
+        Args:
+            nom: Tab name/title
+        """
         self.panelGeneral = wx.Panel(self, -1)
         self.AddPage(self.panelGeneral, nom)
         self.general_elements = {}
@@ -155,7 +268,13 @@ class ConfigureWindowNotebook(wx.Notebook):
         self.Bind(wx.EVT_COMBOBOX, self.assignPrefix, id=205)
         self.Bind(wx.EVT_BUTTON, self.Parent.Parent.Parent.WineVersion, id=601)
 
-    def Wine(self, nom):
+    def Wine(self, nom: str) -> None:
+        """
+        Create the Wine tools tab with various Wine utilities.
+        
+        Args:
+            nom: Tab name/title
+        """
         self.panelWine = wx.Panel(self, -1)
         self.AddPage(self.panelWine, nom)
         # Les polices
@@ -257,7 +376,13 @@ class ConfigureWindowNotebook(wx.Notebook):
         self.Bind(wx.EVT_BUTTON, self.evt_rep, id=107)
         self.Bind(wx.EVT_BUTTON, self.evt_control, id=108)
 
-    def Packages(self, nom):
+    def Packages(self, nom: str) -> None:
+        """
+        Create the packages tab for installing Wine components.
+        
+        Args:
+            nom: Tab name/title
+        """
         self.panelPackages = wx.Panel(self, -1)
         self.txtPackages = wx.StaticText(self.panelPackages, -1, _(nom), (10, 10), wx.DefaultSize)
         self.txtPackages.SetFont(self.fontTitle)
@@ -298,14 +423,26 @@ class ConfigureWindowNotebook(wx.Notebook):
 
         self.AddPage(self.panelPackages, nom)
 
-    def package_selected(self, event):
+    def package_selected(self, event: wx.TreeEvent) -> None:
+        """
+        Handle package selection in the tree.
+        
+        Args:
+            event: Tree selection event
+        """
         selectedPackageName = self.Menu.GetItemText(self.Menu.GetSelection())
         if selectedPackageName:
             self.PackageButton.Enable()
         else:
             self.PackageButton.Disable()
 
-    def change_Direct3D_settings(self, param):
+    def change_Direct3D_settings(self, param: str) -> None:
+        """
+        Change Direct3D settings for the current configuration.
+        
+        Args:
+            param: Parameter name to change
+        """
         if (self.s_isPrefix == False):
             subprocess.Popen(
                 ["bash", Variables.playonlinux_env + "/bash/POL_Command", self.s_title,
@@ -315,7 +452,13 @@ class ConfigureWindowNotebook(wx.Notebook):
                               self.s_prefix, "POL_Wine_Direct3D", param,
                               self.display_elements[param].GetValue()])
 
-    def change_DirectInput_settings(self, param):
+    def change_DirectInput_settings(self, param: str) -> None:
+        """
+        Change DirectInput settings for the current configuration.
+        
+        Args:
+            param: Parameter name to change
+        """
         if (self.s_isPrefix == False):
             subprocess.Popen(
                 ["bash", Variables.playonlinux_env + "/bash/POL_Command", self.s_title,
@@ -325,10 +468,22 @@ class ConfigureWindowNotebook(wx.Notebook):
                               self.s_prefix, "POL_Wine_DirectInput", param,
                               self.display_elements[param].GetValue()])
 
-    def get_current_settings(self, param):
+    def get_current_settings(self, param: str) -> None:
+        """
+        Retrieve and set current Wine registry settings.
+        
+        Args:
+            param: Parameter name to retrieve
+        """
         self.display_elements[param].SetValue(self.settings[param])
 
-    def UpdateVersions(self, arch):
+    def UpdateVersions(self, arch: str) -> None:
+        """
+        Update the Wine version dropdown with available versions for the architecture.
+        
+        Args:
+            arch: Target architecture (x86, amd64, etc.)
+        """
         elements = playonlinux.Get_versions(arch)
         self.general_elements["wineversion"].Clear()
         if (arch == playonlinux.GetSettings("WINE_SYSTEM_ARCH") or (
@@ -341,7 +496,13 @@ class ConfigureWindowNotebook(wx.Notebook):
         else:
             self.general_elements["wineversion"].SetValue(version)
 
-    def UpdateValues(self, selection):
+    def UpdateValues(self, selection: str) -> None:
+        """
+        Update all configuration values when selection changes.
+        
+        Args:
+            selection: Name of the selected application or prefix
+        """
         # print "Test"
         if (self.s_isPrefix == False):
             self.ChangeTitle(selection)
@@ -421,7 +582,13 @@ class ConfigureWindowNotebook(wx.Notebook):
         except:
             self.display_elements["pre_run"].SetValue("")
 
-    def change_settings(self, event):
+    def change_settings(self, event: wx.CommandEvent) -> None:
+        """
+        Handle settings changes from dropdown selections.
+        
+        Args:
+            event: Combobox selection event
+        """
         param = event.GetId()
         if (param == 301):
             self.change_Direct3D_settings("UseGLSL")
@@ -440,7 +607,13 @@ class ConfigureWindowNotebook(wx.Notebook):
         if (param == 401):
             self.change_DirectInput_settings("MouseWarpOverride")
 
-    def misc_button(self, event):
+    def misc_button(self, event: wx.CommandEvent) -> None:
+        """
+        Handle miscellaneous button clicks (open folder, shell, etc.).
+        
+        Args:
+            event: Button click event
+        """
         param = event.GetId()
         if (param == 402):
             if (self.s_isPrefix == False):
@@ -485,7 +658,17 @@ class ConfigureWindowNotebook(wx.Notebook):
                 subprocess.Popen(["bash", Variables.playonlinux_env + "/bash/POL_Command", "--init", "--prefix",
                                   self.s_prefix, "POL_SetupWindow_shortcut_creator"])
 
-    def AddDisplayElement(self, title, shortname, elements, wine, num):
+    def AddDisplayElement(self, title: str, shortname: str, elements: list[str], wine: list[str], num: int) -> None:
+        """
+        Add a dropdown element to the display configuration panel.
+        
+        Args:
+            title: Label text for the element
+            shortname: Internal name for the element
+            elements: Display values for the dropdown
+            wine: Corresponding Wine values
+            num: Position number for layout
+        """
         elements.insert(0, "Default")
         wine.insert(0, "default")
         elemsize = (230, 25)
@@ -498,7 +681,17 @@ class ConfigureWindowNotebook(wx.Notebook):
         self.display_elements[shortname].SetValue(wine[0])
         self.Bind(wx.EVT_COMBOBOX, self.change_settings, id=300 + num)
 
-    def AddMiscElement(self, title, shortname, elements, wine, num):
+    def AddMiscElement(self, title: str, shortname: str, elements: list[str], wine: list[str], num: int) -> None:
+        """
+        Add a dropdown element to the miscellaneous panel.
+        
+        Args:
+            title: Label text for the element
+            shortname: Internal name for the element
+            elements: Display values for the dropdown
+            wine: Corresponding Wine values
+            num: Position number for layout
+        """
         elements.insert(0, "Default")
         wine.insert(0, "default")
         elemsize = (230, 25)
@@ -510,24 +703,55 @@ class ConfigureWindowNotebook(wx.Notebook):
         self.display_elements[shortname].SetValue(wine[0])
         self.Bind(wx.EVT_COMBOBOX, self.change_settings, id=400 + num)
 
-    def AddMiscButton(self, title, shortname, num):
+    def AddMiscButton(self, title: str, shortname: str, num: int) -> None:
+        """
+        Add a button to the miscellaneous panel.
+        
+        Args:
+            title: Button text
+            shortname: Internal name for the button
+            num: Position number for layout
+        """
         self.display_elements[shortname + "_button"] = wx.Button(self.panelMisc, 400 + num, "", pos=(15, 19 + num * 40),
                                                                  size=(500, 30))
         self.display_elements[shortname + "_button"].SetLabel(title)
 
         self.Bind(wx.EVT_BUTTON, self.misc_button, id=400 + num)
 
-    def AddMiscChamp(self, title, shortname, value, num):
+    def AddMiscChamp(self, title: str, shortname: str, value: str, num: int) -> None:
+        """
+        Add a text input field to the miscellaneous panel.
+        
+        Args:
+            title: Label text for the field
+            shortname: Internal name for the field
+            value: Default value
+            num: Position number for layout
+        """
         self.display_elements[shortname + "_text"] = wx.StaticText(self.panelMisc, -1, title, pos=(15, 24 + num * 40))
         self.display_elements[shortname] = wx.TextCtrl(self.panelMisc, 400 + num, value, pos=(245, 19 + num * 40),
                                                        size=(270, 25))
         self.Bind(wx.EVT_TEXT, self.set_open_in, id=400 + num)
 
-    def set_open_in(self, event):
+    def set_open_in(self, event: wx.CommandEvent) -> None:
+        """
+        Handle changes to the 'open directory' command setting.
+        
+        Args:
+            event: Text change event
+        """
         new_open_in = self.display_elements["open_in"].GetValue()
         playonlinux.SetSettings('OPEN_IN', new_open_in, self.s_prefix)
 
-    def AddMiscLongText(self, title, shortname, num):
+    def AddMiscLongText(self, title: str, shortname: str, num: int) -> None:
+        """
+        Add a multi-line text area to the miscellaneous panel.
+        
+        Args:
+            title: Label text for the area
+            shortname: Internal name for the area
+            num: Position number for layout
+        """
         self.display_elements[shortname + "_text"] = wx.StaticText(self.panelMisc, -1, title, pos=(15, 19 + num * 40))
         self.display_elements[shortname + "_panel"] = wx.Panel(self.panelMisc, -1, size=wx.Size(450, 70),
                                                                pos=(20, 44 + num * 40))
@@ -542,18 +766,38 @@ class ConfigureWindowNotebook(wx.Notebook):
                                                        style=Variables.widget_borders | wx.TE_MULTILINE)
         self.Bind(wx.EVT_TEXT, self.edit_shortcut, id=400 + num)
 
-    def edit_shortcut(self, event):
+    def edit_shortcut(self, event: wx.CommandEvent) -> None:
+        """
+        Handle changes to the pre-run script text.
+        
+        Args:
+            event: Text change event
+        """
         content = self.display_elements["pre_run"].GetValue()
         open(os.environ["POL_USER_ROOT"] + "/configurations/pre_shortcut/" + self.s_title, 'w').write(content)
 
-    def AddGeneralButton(self, title, shortname, num):
+    def AddGeneralButton(self, title: str, shortname: str, num: int) -> None:
+        """
+        Add a button to the general configuration panel.
+        
+        Args:
+            title: Button text
+            shortname: Internal name for the button
+            num: Position number for layout
+        """
         self.general_elements[shortname + "_button"] = wx.Button(self.panelGeneral, 200 + num, "",
                                                                  pos=(15, 9 + num * 40), size=(520, 30))
         self.general_elements[shortname + "_button"].SetLabel(title)
 
         self.Bind(wx.EVT_BUTTON, self.misc_button, id=200 + num)
 
-    def Display(self, nom):
+    def Display(self, nom: str) -> None:
+        """
+        Create the display configuration tab with graphics settings.
+        
+        Args:
+            nom: Tab name/title
+        """
         self.display_elements = {}
         self.panelDisplay = wx.Panel(self, -1)
 
@@ -574,7 +818,13 @@ class ConfigureWindowNotebook(wx.Notebook):
         self.AddDisplayElement(_("Strict Draw Ordering"), "StrictDrawOrdering", ["enabled", "disabled"],
                                ["enabled", "disabled"], 7)
 
-    def Miscellaneous(self, nom):
+    def Miscellaneous(self, nom: str) -> None:
+        """
+        Create the miscellaneous configuration tab.
+        
+        Args:
+            nom: Tab name/title
+        """
         self.misc_elements = {}
         self.panelMisc = wx.Panel(self, -1)
 
@@ -591,7 +841,13 @@ class ConfigureWindowNotebook(wx.Notebook):
 
         self.AddPage(self.panelMisc, nom)
 
-    def assign(self, event):
+    def assign(self, event: wx.CommandEvent) -> None:
+        """
+        Handle Wine version assignment changes.
+        
+        Args:
+            event: Combobox selection event
+        """
         old_version = playonlinux.GetSettings('VERSION', self.s_prefix)
         if old_version == '':
             old_version = 'System'
@@ -609,7 +865,13 @@ class ConfigureWindowNotebook(wx.Notebook):
                 version = old_version
                 self.general_elements["wineversion"].SetValue(old_version)
 
-    def assignPrefix(self, event):
+    def assignPrefix(self, event: wx.CommandEvent) -> None:
+        """
+        Handle virtual drive assignment changes.
+        
+        Args:
+            event: Combobox selection event
+        """
         if (wx.YES == wx.MessageBox(_(
                 "Be careful!\nIf you change " + self.s_title + "'s virtual drive, you are likely to break it.\nDo this only if you know what you are doing.\n\nAre you sure you want to continue?"),
                                     os.environ["APPLICATION_TITLE"], style=wx.YES_NO | wx.ICON_QUESTION)):
@@ -618,18 +880,42 @@ class ConfigureWindowNotebook(wx.Notebook):
         else:
             self.general_elements["wineprefix"].SetValue(self.s_prefix)
 
-    def ReleaseTyping(self, event):
+    def ReleaseTyping(self, event: wx.MouseEvent) -> None:
+        """
+        Release typing lock when user clicks away from text fields.
+        
+        Args:
+            event: Mouse click event
+        """
         self.typing = False
 
-    def setargs(self, event):
+    def setargs(self, event: wx.CommandEvent) -> None:
+        """
+        Handle changes to program arguments.
+        
+        Args:
+            event: Text change event
+        """
         new_args = self.general_elements["arguments"].GetValue()
         playonlinux.writeArgs(self.s_title, new_args)
 
-    def setwinedebug(self, event):
+    def setwinedebug(self, event: wx.CommandEvent) -> None:
+        """
+        Handle changes to Wine debug settings.
+        
+        Args:
+            event: Text change event
+        """
         new_winedebug = self.general_elements["winedebug"].GetValue()
         playonlinux.SetSettings('WINEDEBUG', new_winedebug, self.s_prefix)
 
-    def setname(self, event):
+    def setname(self, event: wx.CommandEvent) -> None:
+        """
+        Handle changes to application name/title.
+        
+        Args:
+            event: Text change event
+        """
         new_name = self.general_elements["name"].GetValue()
         if (self.changing_selection == False):
             self.typing = True

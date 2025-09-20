@@ -20,6 +20,7 @@
 
 import os
 import subprocess
+from typing import TextIO, Any
 
 import wx
 
@@ -30,19 +31,36 @@ import lib.playonlinux as playonlinux
 # from subprocess import Popen,PIPE
 
 class MainWindow(wx.Frame):
-    def __init__(self,parent,id,title,logcheck="/dev/null",logtype=None):
-        self.logtype = 1
-        self.logfile = None
-        self.logname = ""
-        self.need_redisplay = False
+    """
+    Debug window for viewing PlayOnLinux log files.
+    
+    This window provides a tree view of available log files from virtual drives
+    and installation scripts, with syntax highlighting and navigation features.
+    """
+    
+    def __init__(self, parent: wx.Window | None, id: int, title: str, logcheck: str = "/dev/null", logtype: int | None = None) -> None:
+        """
+        Initialize the debug window.
+        
+        Args:
+            parent: Parent window
+            id: Window identifier
+            title: Window title
+            logcheck: Path to specific log file to open, or "/dev/null" for none
+            logtype: Type of log (0 for virtual drive, 1 for install script)
+        """
+        self.logtype: int = 1
+        self.logfile: TextIO | None = None
+        self.logname: str = ""
+        self.need_redisplay: bool = False
 
         wx.Frame.__init__(self, parent, -1, title, size = (810, 600+Variables.windows_add_size), style = wx.CLOSE_BOX | wx.CAPTION | wx.MINIMIZE_BOX)
         self.SetIcon(wx.Icon(Variables.playonlinux_env+"/etc/playonlinux.png", wx.BITMAP_TYPE_ANY))
         self.SetTitle(title)
         #self.panelFenp = wx.Panel(self, -1)
 
-        self.prefixes_item = {}
-        self.logs_item = {}
+        self.prefixes_item: dict[str, wx.TreeItemId] = {}
+        self.logs_item: dict[str, wx.TreeItemId] = {}
 
         self.splitter = wx.SplitterWindow(self, -1, style=wx.SP_NOBORDER)
         self.panelEmpty = wx.Panel(self.splitter, -1)
@@ -66,9 +84,9 @@ class MainWindow(wx.Frame):
 
         self.list_software()
 
-        self.throttling = False
-        self.line_buffer = ""
-        self.timer = wx.Timer(self, 1)
+        self.throttling: bool = False
+        self.line_buffer: str = ""
+        self.timer: wx.Timer = wx.Timer(self, 1)
         self.Bind(wx.EVT_TIMER, self.AutoReload, self.timer)
         self.AutoReload(self)
         self.timer.Start(10)
@@ -91,14 +109,26 @@ class MainWindow(wx.Frame):
 
         #self.log_reader.SetDefaultStyle(wx.TextAttr(font=wx.Font(13,wx.FONTFAMILY_DEFAULT,wx.FONTSTYLE_NORMAL,wx.FONTWEIGHT_NORMAL)))
 
-    def bugReport(self, event):
+    def bugReport(self, event: wx.CommandEvent) -> None:
+        """
+        Open bug report dialog for the current log file.
+        
+        Args:
+            event: Button click event
+        """
         new_env = os.environ
         new_env["LOGTITLE"] = self.logname
         subprocess.Popen(["bash", Variables.playonlinux_env+"/bash/bug_report"], env=new_env)
         # Doesn't work if cancel on POL Window : need to find another way ...
         #self.reportProblem.Enable(False)
 
-    def locate(self, event):
+    def locate(self, event: wx.CommandEvent) -> None:
+        """
+        Show the location of the current log file.
+        
+        Args:
+            event: Button click event
+        """
         if(self.logtype == 0):
             dirname = Variables.playonlinux_rep+"wineprefix/"+self.logname+"/"
             filename = 'playonlinux.log'
@@ -109,17 +139,25 @@ class MainWindow(wx.Frame):
 
         playonlinux.POL_Open(dirname)
 
-    def ShowLogFile(self):
+    def ShowLogFile(self) -> None:
+        """Show the log file content panel."""
         self.splitter.Unsplit()
         self.splitter.SplitVertically(self.list_game,self.panelNotEmpty)
         self.splitter.SetSashPosition(200)
 
-    def HideLogFile(self):
+    def HideLogFile(self) -> None:
+        """Hide the log file content panel and show empty panel."""
         self.splitter.Unsplit()
         self.splitter.SplitVertically(self.list_game,self.panelEmpty)
         self.splitter.SetSashPosition(200)
 
-    def AppendStyledText(self, line):
+    def AppendStyledText(self, line: str) -> None:
+        """
+        Append text to the log viewer with syntax highlighting.
+        
+        Args:
+            line: Text line to append with styling
+        """
         ins = self.log_reader.GetInsertionPoint()
         leng = len(line)
         if(leng > 200):
@@ -144,7 +182,13 @@ class MainWindow(wx.Frame):
         except wx._core.PyAssertionError:
             pass
 
-    def AutoReload(self, event):
+    def AutoReload(self, event: wx.TimerEvent) -> None:
+        """
+        Automatically reload and display new log content.
+        
+        Args:
+            event: Timer event that triggered the reload
+        """
         if(self.logfile != "" and self.logfile != None):
             # Max number of lines to display per reload
             # Would be better if adjusted to effective display capability
@@ -195,12 +239,24 @@ class MainWindow(wx.Frame):
             for k in range(0, index):
                 self.AppendStyledText(circular_buffer[k])
 
-    def OnFocus(self, event):
+    def OnFocus(self, event: wx.FocusEvent) -> None:
+        """
+        Handle focus events to redisplay log if needed.
+        
+        Args:
+            event: Focus event
+        """
         if self.need_redisplay:
             print('Need to redisplay log')
             self.initLogDisplay()
 
-    def analyseLog(self, event):
+    def analyseLog(self, event: wx.TreeEvent) -> None:
+        """
+        Handle tree selection to analyze the selected log file.
+        
+        Args:
+            event: Tree selection event
+        """
         parent =  self.list_game.GetItemText(self.list_game.GetItemParent(self.list_game.GetSelection()))
         selection =  self.list_game.GetItemText(self.list_game.GetSelection())
         if(parent == _("Virtual drives")):
@@ -209,7 +265,14 @@ class MainWindow(wx.Frame):
             parent = 1
         self.analyseReal(parent, selection)
 
-    def analyseReal(self, parent, selection):
+    def analyseReal(self, parent: int, selection: str) -> None:
+        """
+        Load and analyze a specific log file.
+        
+        Args:
+            parent: Log type (0 for virtual drive, 1 for install script)
+            selection: Name of the log file/prefix to analyze
+        """
         self.ShowLogFile()
         try:
             if(parent == 0):
@@ -236,7 +299,8 @@ class MainWindow(wx.Frame):
         except:
             pass
 
-    def initLogDisplay(self):
+    def initLogDisplay(self) -> None:
+        """Initialize the log display by clearing content and seeking to appropriate position."""
         self.throttling = False
         self.need_redisplay = False
         self.line_buffer = ""
@@ -249,7 +313,8 @@ class MainWindow(wx.Frame):
             self.logfile.seek(0)
 
 
-    def list_software(self):
+    def list_software(self) -> None:
+        """Populate the tree with available log files from virtual drives and install scripts."""
         self.prefixes = os.listdir(Variables.playonlinux_rep+"wineprefix/")
         self.prefixes.sort()
 
@@ -323,12 +388,30 @@ class MainWindow(wx.Frame):
         self.list_game.Collapse(self.prefixes_entry)
         self.list_game.ExpandAll()
 
-    def app_Close(self, event):
+    def app_Close(self, event: wx.CloseEvent) -> None:
+        """
+        Handle window close event.
+        
+        Args:
+            event: Close event
+        """
         self.Destroy()
 
-    def apply_settings(self, event):
+    def apply_settings(self, event: wx.CommandEvent) -> None:
+        """
+        Apply settings and close window.
+        
+        Args:
+            event: Button click event
+        """
         self.Destroy()
 
-    def Destroy(self):
+    def Destroy(self) -> bool:
+        """
+        Clean up resources when destroying the window.
+        
+        Returns:
+            True if window was successfully destroyed
+        """
         self.timer.Stop()
         return super().Destroy()

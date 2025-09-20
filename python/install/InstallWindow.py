@@ -20,6 +20,7 @@
 import codecs
 import os
 import subprocess
+from typing import Any
 
 import wx
 import wx.adv
@@ -35,7 +36,78 @@ from ui.PlayOnLinuxWindow import PlayOnLinuxWindow
 
 
 class InstallWindow(PlayOnLinuxWindow):
-    def addCat(self, name, icon, iid):
+    """
+    Main installation window for PlayOnLinux applications.
+    
+    This window provides a categorized interface for browsing and installing
+    available applications, with filtering options, descriptions, and installation
+    management functionality.
+    """
+    
+    def __init__(self, parent: wx.Window | None, id: int, title: str) -> None:
+        """
+        Initialize the installation window.
+        
+        Args:
+            parent: Parent window
+            id: Window identifier
+            title: Window title
+        """
+        PlayOnLinuxWindow.__init__(self, parent, -1, title, size=(850, 550))
+        self.cats_icons: dict[str, wx.BitmapButton] = {}
+        self.cats_links: dict[str, wx.lib.agw.hyperlink.HyperLinkCtrl] = {}
+
+        self.descriptionFetcher: DescriptionFetcher = DescriptionFetcher()
+
+        ## Window
+        self.windowSizer = wx.BoxSizer(wx.VERTICAL)
+        self._createHeader()
+        self._createBody()
+        self.SetSizer(self.windowSizer)
+
+        self._createInstallWindowCategoryContentPanel()
+        self._createWaitPanel()
+
+        # Filter panel
+        self._createFilterPanel()
+
+        # Apps Navigation
+        self._createAppNavigation()
+        self._createAppDescription()
+
+        ## Buttons
+        self._createButtons()
+
+        self.live: int = 0
+        self.openMin: bool = False
+        self.images_cat: wx.ImageList = wx.ImageList(22, 22)
+
+        self.installButton.Enable(False)
+
+
+        # wx.EVT_TREE_SEL_CHANGED(self, 105, self.AddApps)
+        self.Bind(wx.EVT_TREE_SEL_CHANGED, self.AppsDetails, id=106)
+        self.Bind(wx.EVT_BUTTON, self.closeapp, id=wx.ID_CLOSE)
+        self.Bind(wx.EVT_BUTTON, self.installapp, id=wx.ID_APPLY)
+        self.Bind(wx.EVT_BUTTON, self.UpdatePol, id=wx.ID_REFRESH)
+        self.Bind(wx.EVT_CLOSE, self.closeapp)
+        self.Bind(wx.EVT_TREE_ITEM_ACTIVATED, self.installapp, id=106)
+        self.Bind(wx.EVT_TEXT, self.search, id=110)
+        self.Bind(wx.lib.agw.hyperlink.EVT_HYPERLINK_LEFT, self.manual, id=111)
+
+        self.Bind(wx.EVT_CHECKBOX, self.CheckBoxReload, id=401)
+        self.Bind(wx.EVT_CHECKBOX, self.CheckBoxReload, id=402)
+        self.Bind(wx.EVT_CHECKBOX, self.CheckBoxReload, id=403)
+
+    def addCat(self, name: str, icon: str, iid: int) -> None:
+        """
+        Add a category button and link to the header.
+        
+        Args:
+            name: Category name
+            icon: Path to category icon
+            iid: Category identifier
+        """
         espace = 80
         if (os.environ["POL_OS"] == "Mac"):
             offset = 10
@@ -65,7 +137,13 @@ class InstallWindow(PlayOnLinuxWindow):
         self.cats_links[name].SetFont(self.fontText)
         self.cats_links[name].SetBackgroundColour((255, 255, 255))
 
-    def setWaitState(self, isWaiting):
+    def setWaitState(self, isWaiting: bool) -> None:
+        """
+        Toggle between normal view and waiting state.
+        
+        Args:
+            isWaiting: True to show wait animation, False to show normal content
+        """
         if isWaiting:
             self.installWindowCategoryContentPanel.Hide()
             self.panelWait.Show()
@@ -83,7 +161,8 @@ class InstallWindow(PlayOnLinuxWindow):
 
         self.Layout()
 
-    def _createHeader(self):
+    def _createHeader(self) -> None:
+        """Create the header panel with category buttons."""
         self.installWindowHeader = wx.Panel(self, -1, size=(802, 69))
         self.installWindowHeader.SetBackgroundColour((255, 255, 255))
         self.windowSizer.Add(self.installWindowHeader, 0, wx.EXPAND)
@@ -104,13 +183,15 @@ class InstallWindow(PlayOnLinuxWindow):
         self.addCat(_("Other"), Variables.playonlinux_env + "/resources/images/install/32/applications-other.png", 8)
         self.addCat(_("Patches"), Variables.playonlinux_env + "/resources/images/install/32/view-refresh.png", 9)
 
-    def _createBody(self):
+    def _createBody(self) -> None:
+        """Create the main body panel."""
         self.installWindowBodyPanel = wx.Panel(self, -1)
         self.windowSizer.Add(self.installWindowBodyPanel, 1, wx.EXPAND)
         self.installWindowBodySizer = wx.BoxSizer(wx.VERTICAL)
         self.installWindowBodyPanel.SetSizer(self.installWindowBodySizer)
 
-    def _createWaitPanel(self):
+    def _createWaitPanel(self) -> None:
+        """Create the waiting panel with animation."""
         self.panelWait = wx.Panel(self.installWindowBodyPanel, -1)
         self.installWindowBodySizer.Add(self.panelWait, 1, wx.EXPAND)
         self.panelWait.Hide()
@@ -125,14 +206,16 @@ class InstallWindow(PlayOnLinuxWindow):
         self.Bind(wx.EVT_TIMER, self.TimerAction, self.timer)
         self.timer.Start(200)
 
-    def _createInstallWindowCategoryContentPanel(self):
+    def _createInstallWindowCategoryContentPanel(self) -> None:
+        """Create the main content panel for categories."""
         self.installWindowCategoryContentPanel = wx.Panel(self.installWindowBodyPanel, -1)
 
         self.installWindowBodySizer.Add(self.installWindowCategoryContentPanel, 1, wx.EXPAND)
         self.installWindowCategoryContentSizer = wx.BoxSizer(wx.VERTICAL)
         self.installWindowCategoryContentPanel.SetSizer(self.installWindowCategoryContentSizer)
 
-    def _createFilterPanel(self):
+    def _createFilterPanel(self) -> None:
+        """Create the filter panel with search and checkboxes."""
         self.filterPanel = wx.Panel(self.installWindowCategoryContentPanel, -1)
 
         self.installWindowCategoryContentSizer.AddSpacer(10)
@@ -172,7 +255,8 @@ class InstallWindow(PlayOnLinuxWindow):
 
         filterSizer.AddSpacer(10)
 
-    def _createAppNavigation(self):
+    def _createAppNavigation(self) -> None:
+        """Create the application list navigation panel."""
         self.appNavigationPanel = wx.Panel(self.installWindowCategoryContentPanel, -1)
         self.installWindowCategoryContentSizer.Add(self.appNavigationPanel, 10, wx.EXPAND)
         self.appNavigationSizer = wx.BoxSizer(wx.HORIZONTAL)
@@ -189,7 +273,8 @@ class InstallWindow(PlayOnLinuxWindow):
         self.appNavigationSizer.Add(self.appsList, 4, wx.EXPAND, 5)
         self.appNavigationSizer.AddSpacer(10)
 
-    def _createAppDescription(self):
+    def _createAppDescription(self) -> None:
+        """Create the application description panel."""
         appDescriptionPanel = wx.Panel(self.appNavigationPanel, -1)
         self.appNavigationSizer.Add(appDescriptionPanel, 1, wx.EXPAND)
         self.appNavigationSizer.AddSpacer(10)
@@ -215,7 +300,8 @@ class InstallWindow(PlayOnLinuxWindow):
         appDescriptionSizer.Add(self.image, 0)
         appDescriptionPanel.SetSizer(appDescriptionSizer)
 
-    def _createButtons(self):
+    def _createButtons(self) -> None:
+        """Create the bottom button panel."""
         buttonsPanel = wx.Panel(self.installWindowBodyPanel, -1)
         buttonsSizer = wx.BoxSizer(wx.HORIZONTAL)
         buttonsPanel.SetSizer(buttonsSizer)
@@ -243,54 +329,13 @@ class InstallWindow(PlayOnLinuxWindow):
         buttonsSizer.Add(self.installButton, 0)
         buttonsSizer.AddSpacer(10)
 
-    def __init__(self, parent, id, title):
-        PlayOnLinuxWindow.__init__(self, parent, -1, title, size=(850, 550))
-        self.cats_icons = {}
-        self.cats_links = {}
-
-        self.descriptionFetcher = DescriptionFetcher()
-
-        ## Window
-        self.windowSizer = wx.BoxSizer(wx.VERTICAL)
-        self._createHeader()
-        self._createBody()
-        self.SetSizer(self.windowSizer)
-
-        self._createInstallWindowCategoryContentPanel()
-        self._createWaitPanel()
-
-        # Filter panel
-        self._createFilterPanel()
-
-        # Apps Navigation
-        self._createAppNavigation()
-        self._createAppDescription()
-
-        ## Buttons
-        self._createButtons()
-
-        self.live = 0
-        self.openMin = False
-        self.images_cat = wx.ImageList(22, 22)
-
-        self.installButton.Enable(False)
-
-
-        # wx.EVT_TREE_SEL_CHANGED(self, 105, self.AddApps)
-        self.Bind(wx.EVT_TREE_SEL_CHANGED, self.AppsDetails, id=106)
-        self.Bind(wx.EVT_BUTTON, self.closeapp, id=wx.ID_CLOSE)
-        self.Bind(wx.EVT_BUTTON, self.installapp, id=wx.ID_APPLY)
-        self.Bind(wx.EVT_BUTTON, self.UpdatePol, id=wx.ID_REFRESH)
-        self.Bind(wx.EVT_CLOSE, self.closeapp)
-        self.Bind(wx.EVT_TREE_ITEM_ACTIVATED, self.installapp, id=106)
-        self.Bind(wx.EVT_TEXT, self.search, id=110)
-        self.Bind(wx.lib.agw.hyperlink.EVT_HYPERLINK_LEFT, self.manual, id=111)
-
-        self.Bind(wx.EVT_CHECKBOX, self.CheckBoxReload, id=401)
-        self.Bind(wx.EVT_CHECKBOX, self.CheckBoxReload, id=402)
-        self.Bind(wx.EVT_CHECKBOX, self.CheckBoxReload, id=403)
-
-    def TimerAction(self, event):
+    def TimerAction(self, event: wx.TimerEvent) -> None:
+        """
+        Handle timer events for updating description content.
+        
+        Args:
+            event: Timer event
+        """
         try:
             self.lasthtml_content
         except AttributeError:
@@ -327,15 +372,33 @@ class InstallWindow(PlayOnLinuxWindow):
                 self.miniatureWindow.Center(wx.BOTH)
                 self.openMin = False
 
-    def closeapp(self, event):
+    def closeapp(self, event: wx.CommandEvent | wx.CloseEvent) -> None:
+        """
+        Handle application close event.
+        
+        Args:
+            event: Close or command event
+        """
         self.descriptionFetcher.thread_running = False
         self.Destroy()
 
-    def manual(self, event):
+    def manual(self, event: wx.lib.agw.hyperlink.HyperLinkEvent) -> None:
+        """
+        Handle manual installation link click.
+        
+        Args:
+            event: Hyperlink event
+        """
         self.live = 1
         self.installapp(event)
 
-    def showStars(self, stars):
+    def showStars(self, stars: str) -> None:
+        """
+        Display star rating for the selected application.
+        
+        Args:
+            stars: Number of stars as string
+        """
         starWidth = 20
         self.panelStars.DestroyChildren()
 
@@ -344,12 +407,24 @@ class InstallWindow(PlayOnLinuxWindow):
                             wx.Bitmap(Variables.playonlinux_env + "/etc/star.png"),
                             (i * starWidth, 0), wx.DefaultSize)
 
-    def UpdatePol(self, event):
+    def UpdatePol(self, event: wx.CommandEvent) -> None:
+        """
+        Update PlayOnLinux application lists.
+        
+        Args:
+            event: Button click event
+        """
         self.DelApps()
         self.Parent.updater.check()
         playonlinux.SetSettings("LAST_TIMESTAMP", "0")
 
-    def installapp(self, event):
+    def installapp(self, event: wx.CommandEvent | wx.TreeEvent) -> None:
+        """
+        Install the selected application.
+        
+        Args:
+            event: Button click or tree activation event
+        """
         if (self.live == 1):
             InstallApplication = "ExecLiveInstall"
         else:
@@ -383,7 +458,13 @@ class InstallWindow(PlayOnLinuxWindow):
         self.Destroy()
         return
 
-    def search(self, event):
+    def search(self, event: wx.CommandEvent) -> None:
+        """
+        Handle search box text changes to filter applications.
+        
+        Args:
+            event: Text change event
+        """
         self.apps = codecs.open(Variables.playonlinux_rep + "/configurations/listes/search", 'r', "utf-8")
         self.apps = self.apps.readlines()
         self.j = 0
@@ -414,18 +495,37 @@ class InstallWindow(PlayOnLinuxWindow):
         else:
             self.DelApps()
 
-    def EraseDetails(self):
+    def EraseDetails(self) -> None:
+        """Clear the application description content."""
         self.descriptionContentHtmlBox.SetValue("")
 
-    def AppsDetails(self, event):
+    def AppsDetails(self, event: wx.TreeEvent) -> None:
+        """
+        Handle application selection to show details.
+        
+        Args:
+            event: Tree selection event
+        """
         self.installButton.Enable(True)
         self.application = self.appsList.GetItemText(self.appsList.GetSelection())
         self.descriptionFetcher.download(self.application)
 
-    def sizeUpScreen(self, event):
+    def sizeUpScreen(self, event: wx.MouseEvent) -> None:
+        """
+        Handle click on miniature to show enlarged view.
+        
+        Args:
+            event: Mouse click event
+        """
         self.openMin = True
 
-    def WriteApps(self, array):
+    def WriteApps(self, array: list[str]) -> None:
+        """
+        Populate the application tree with the given list.
+        
+        Args:
+            array: List of application entries to display
+        """
         self.imagesapps.RemoveAll()
 
         self.DelApps()
@@ -471,17 +571,31 @@ class InstallWindow(PlayOnLinuxWindow):
                     self.appsList.SetItemBackgroundColour(itemId, (255, 214, 214))
                 self.i = self.i + 1
 
-    def DelApps(self):
+    def DelApps(self) -> None:
+        """Clear all applications from the tree."""
         self.appsList.DeleteAllItems()
 
-    def SetImg(self, image):
+    def SetImg(self, image: str) -> None:
+        """
+        Set the application image/miniature.
+        
+        Args:
+            image: Path to the image file
+        """
         self.image.SetBitmap(wx.Bitmap(image))
         self.Refresh()
 
-    def ResetImg(self):
+    def ResetImg(self) -> None:
+        """Reset the image to the default PlayOnLinux logo."""
         self.SetImg(Variables.playonlinux_env + "/resources/images/pol_min.png")
 
-    def CheckBoxReload(self, event):
+    def CheckBoxReload(self, event: wx.CommandEvent) -> None:
+        """
+        Handle checkbox state changes for filtering options.
+        
+        Args:
+            event: Checkbox event
+        """
         chk_id = event.GetId()
         if (chk_id == 401):
             if (self.testingChk.IsChecked() == 1):
@@ -499,7 +613,17 @@ class InstallWindow(PlayOnLinuxWindow):
         else:
             self.search(self)
 
-    def AddApps(self, event, noevent=False):
+    def AddApps(self, event: wx.CommandEvent | Any, noevent: bool = False) -> int:
+        """
+        Load and display applications for the selected category.
+        
+        Args:
+            event: Category selection event
+            noevent: True if called programmatically without event
+            
+        Returns:
+            0 if no category selected, otherwise continues execution
+        """
         self.searchbox.SetValue("")
         if (noevent == False):
             if (event.GetId() >= 3000):
@@ -542,6 +666,7 @@ class InstallWindow(PlayOnLinuxWindow):
                 self.j += 1
             self.WriteApps(self.apps)
 
-    def Destroy(self):
+    def Destroy(self) -> None:
+        """Clean up resources when destroying the window."""
         self.timer.Stop()
         super().Destroy()

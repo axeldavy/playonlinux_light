@@ -24,6 +24,7 @@ import subprocess
 import os
 import time
 import urllib.parse  # Keep for URL parsing (modern approach)
+from typing import Any, Optional
 import wx
 import wx.adv
 
@@ -38,13 +39,31 @@ from ui.PlayOnLinuxWindow import PlayOnLinuxWindow
 from setupwindow.Downloader import Downloader
 
 class POL_SetupFrame(PlayOnLinuxWindow):
-    def __init__(self, parent, title, POL_SetupWindowID, Arg1, Arg2, Arg3):
+    """
+    Main setup window frame for PlayOnLinux installation wizards.
+    
+    This class provides a comprehensive UI framework for setup scripts,
+    including various input methods, progress tracking, and user interaction.
+    """
+    
+    def __init__(self, parent: Any, title: str, POL_SetupWindowID: str, Arg1: str, Arg2: str, Arg3: str) -> None:
+        """
+        Initialize the setup window frame.
+        
+        Args:
+            parent: Parent window or application object
+            title: Window title
+            POL_SetupWindowID: Unique identifier for this setup window
+            Arg1: Path to small image or "None"
+            Arg2: Path to large image or "None" 
+            Arg3: Protection flag ("protect" for protected windows)
+        """
         PlayOnLinuxWindow.__init__(self, None, -1, title=title,
                                    style=wx.CLOSE_BOX | wx.CAPTION | wx.MINIMIZE_BOX | wx.RESIZE_BORDER,
                                    size=(520, 390 + Variables.windows_add_size))
-        self.bash_pid = int(POL_SetupWindowID)
-        self.last_time = int(round(time.time() * 1000))
-        self.ProtectedWindow = False
+        self.bash_pid: int = int(POL_SetupWindowID)
+        self.last_time: int = int(round(time.time() * 1000))
+        self.ProtectedWindow: bool = False
 
         # Le fichier de lecture
 
@@ -53,7 +72,7 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         else:
             self.small_image = wx.Bitmap(Arg1)
 
-        self.small_x = 520 - self.small_image.GetWidth()
+        self.small_x: int = 520 - self.small_image.GetWidth()
 
         if (Arg2 == "None"):
             if (os.environ["POL_OS"] != "Mac"):
@@ -71,7 +90,8 @@ class POL_SetupFrame(PlayOnLinuxWindow):
 
         self.Bind(wx.EVT_CLOSE, self.Cancel)
 
-    def _createHeader(self):
+    def _createHeader(self) -> None:
+        """Create the header panel with title and image."""
         self.header = wx.Panel(self, -1, size=(522, 65))
         self.header.SetBackgroundColour((255, 255, 255))
         self.top_image = wx.StaticBitmap(self.header, -1, self.small_image, (self.small_x, 0), wx.DefaultSize)
@@ -83,7 +103,8 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.titre = wx.StaticText(self.header, -1, "", pos=(20, 30), size=(340, 356), style=wx.ST_NO_AUTORESIZE)
         self.titre.SetForegroundColour((0, 0, 0))
 
-    def _createFooter(self):
+    def _createFooter(self) -> None:
+        """Create the footer panel with navigation buttons."""
         self.footer = wx.Panel(self, -1)
         self.footerSizer = wx.BoxSizer(wx.HORIZONTAL)
         self.footer.SetSizer(self.footerSizer)
@@ -131,11 +152,13 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         if (self.ProtectedWindow == True):
             self.CancelButton.Enable(False)
 
-    def _createMain(self):
+    def _createMain(self) -> None:
+        """Create the main content panel."""
         self.contentPanel = wx.Panel(self, -1)
         self.mainSizer.Add(self.contentPanel, 1, wx.EXPAND)
 
-    def _createPresentationPanel(self):
+    def _createPresentationPanel(self) -> None:
+        """Create the presentation panel for free-form content display."""
         self.presentationPanel = wx.Panel(self, -1)
         self.presentationPanel.Hide()
         self.presentationSizer = wx.BoxSizer(wx.HORIZONTAL)
@@ -156,7 +179,8 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.titreP.SetFont(self.fontTitle)
         self.titreP.SetForegroundColour((0, 0, 0))  # For dark themes
 
-    def _createUI(self):
+    def _createUI(self) -> None:
+        """Initialize the complete user interface layout and controls."""
         # GUI elements
         self.mainSizer = wx.BoxSizer(wx.VERTICAL)
         self.SetSizer(self.mainSizer)
@@ -250,12 +274,22 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Timer_animate = True
 
 
-    def GetLoaderFromAngle(self, angle):
+    def GetLoaderFromAngle(self, angle: int) -> wx.Bitmap:
+        """
+        Get a loading animation frame bitmap for the specified angle.
+        
+        Args:
+            angle: Animation frame number (1-12)
+            
+        Returns:
+            Bitmap for the animation frame
+        """
         if (angle >= 1 and angle <= 12):
             image = wx.Image(Variables.playonlinux_env + "/resources/images/setups/wait/" + str(angle) + ".png")
         return image.ConvertToBitmap()
 
-    def resetSetupWindow(self):
+    def resetSetupWindow(self) -> None:
+        """Reset the setup window to its default state, hiding all controls."""
         self.footer.Show()
         self.Result = None
         self.header.Hide()
@@ -299,13 +333,25 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.presentationPanel.Hide()
         self.contentPanel.Show()
 
-    def getResult(self):
+    def getResult(self) -> Any:
+        """
+        Get the result from the setup window.
+        
+        Returns:
+            The result value if available, False otherwise
+        """
         if (self.Result == None):
             return False
         else:
             return self.Result
 
-    def TimerAction(self, event):
+    def TimerAction(self, event: wx.TimerEvent) -> None:
+        """
+        Handle timer events for download progress and animation updates.
+        
+        Args:
+            event: Timer event object
+        """
         ## If the setup window is downloading a file, it is a good occasion to update the progress bar
         if (self.Timer_downloading == True):
             if (self.downloader.taille_bloc != 0):
@@ -342,7 +388,14 @@ class POL_SetupFrame(PlayOnLinuxWindow):
             self.animation.SetBitmap(self.GetLoaderFromAngle(self.current_angle + 1))
 
     ### Theses methods command the window. There are called directly by the server
-    def POL_SetupWindow_message(self, message, title):
+    def POL_SetupWindow_message(self, message: str, title: str) -> None:
+        """
+        Display a simple message with Next and Cancel buttons.
+        
+        Args:
+            message: Message text to display
+            title: Window title
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -350,7 +403,14 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.DrawNext()
         self.Bind(wx.EVT_BUTTON, self.release, id=wx.ID_FORWARD)
 
-    def POL_SetupWindow_free_presentation(self, message, titre):
+    def POL_SetupWindow_free_presentation(self, message: str, titre: str) -> None:
+        """
+        Display a free-form presentation with large image and text.
+        
+        Args:
+            message: Message content
+            titre: Presentation title
+        """
         self.resetSetupWindow()
         self.contentPanel.Hide()
         self.presentationPanel.Show()
@@ -368,29 +428,63 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.DrawImage()
         self.Layout()
 
-    def POL_SetupWindow_SetID(self, script_id):
+    def POL_SetupWindow_SetID(self, script_id: str) -> None:
+        """
+        Set the script ID and show the info button.
+        
+        Args:
+            script_id: Unique script identifier
+        """
         self.InfoScript.Show()
         self.script_ID = script_id
 
-    def POL_SetupWindow_UnsetID(self):
+    def POL_SetupWindow_UnsetID(self) -> None:
+        """Hide the info button."""
         self.InfoScript.Hide()
 
-    def InfoClick(self, e):
+    def InfoClick(self, e: wx.Event) -> None:
+        """
+        Handle info button click to open script information page.
+        
+        Args:
+            e: Mouse event
+        """
         url = "http://www.playonlinux.com/en/app-" + self.script_ID + ".html"
         if (os.environ["POL_OS"] == "Mac"):
             subprocess.Popen(["open", url])
         else:
             subprocess.Popen(["xdg-open", url])
 
-    def POL_SetupWindow_DebugInit(self, logtitle):
+    def POL_SetupWindow_DebugInit(self, logtitle: str) -> None:
+        """
+        Initialize debug mode and show debug button.
+        
+        Args:
+            logtitle: Log title for debugging
+        """
         self.DebugScript.Show()
         self.script_LOGTITLE = logtitle
 
-    def DebugClick(self, e):
+    def DebugClick(self, e: wx.Event) -> None:
+        """
+        Handle debug button click to open bug report.
+        
+        Args:
+            e: Mouse event
+        """
         self.parent.BugReport(e)
         self.parent.debugFrame.analyseReal(1, self.script_LOGTITLE)
 
-    def POL_SetupWindow_textbox(self, message, title, value, maxlength=0):
+    def POL_SetupWindow_textbox(self, message: str, title: str, value: str, maxlength: int = 0) -> None:
+        """
+        Display a text input box.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+            value: Default text value
+            maxlength: Maximum character limit (0 for unlimited)
+        """
         try:
             maxlength = int(maxlength)
         except ValueError:
@@ -412,26 +506,55 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Bind(wx.EVT_TEXT_ENTER, self.release_champ, id=400)
         self.Layout()
 
-    def POL_Debug(self, message, title, value):
+    def POL_Debug(self, message: str, title: str, value: str) -> None:
+        """
+        Display debug information with message and debug output.
+        
+        Args:
+            message: Debug message
+            title: Window title
+            value: Debug output text
+        """
         self.POL_SetupWindow_message(message, title)
         self.debugImage.Show()
         self.debugZone.Show()
         self.debugZone.SetValue(value.replace("\\n", "\n"))
         self.Layout()
 
-    def POL_SetupWindow_Pulse(self, value):
+    def POL_SetupWindow_Pulse(self, value: str) -> None:
+        """
+        Update progress bar value.
+        
+        Args:
+            value: Progress value as string
+        """
         self.gauge.SetValue(int(value) / 2)
         self.SendBash()
         self.Layout()
 
-    def POL_SetupWindow_PulseText(self, value):
+    def POL_SetupWindow_PulseText(self, value: str) -> None:
+        """
+        Update progress text display.
+        
+        Args:
+            value: Progress text to display
+        """
         self.texte_bis.SetLabel(value.replace("\\n", "\n"))
         self.texte_bis.SetPosition((20, 55 + self.space * 16))
         self.texte_bis.Show()
         self.SendBash()
         self.Layout()
 
-    def POL_SetupWindow_download(self, message, title, url, localfile):
+    def POL_SetupWindow_download(self, message: str, title: str, url: str, localfile: str) -> None:
+        """
+        Display download progress window and start file download.
+        
+        Args:
+            message: Download message
+            title: Window title
+            url: URL to download from
+            localfile: Local file path to save to
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
         self.space = message.count("\\n") + 1
@@ -445,7 +568,14 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.DownloadFile(url, localfile)
         self.Layout()
 
-    def POL_SetupWindow_wait(self, message, title):
+    def POL_SetupWindow_wait(self, message: str, title: str) -> None:
+        """
+        Display a wait window with animated spinner.
+        
+        Args:
+            message: Wait message
+            title: Window title
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
         self.NextButton.Enable(False)
@@ -457,7 +587,14 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.SendBash()
         self.Layout()
 
-    def POL_SetupWindow_pulsebar(self, message, title):
+    def POL_SetupWindow_pulsebar(self, message: str, title: str) -> None:
+        """
+        Display a progress bar that can be updated externally.
+        
+        Args:
+            message: Progress message
+            title: Window title
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -473,7 +610,17 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.SendBash()
         self.Layout()
 
-    def POL_SetupWindow_wait_b(self, message, title, button_value, command, alert):
+    def POL_SetupWindow_wait_b(self, message: str, title: str, button_value: str, command: str, alert: str) -> None:
+        """
+        Display wait window with an action button.
+        
+        Args:
+            message: Wait message
+            title: Window title
+            button_value: Button label
+            command: Command to execute when button is clicked
+            alert: Alert message to show before executing command
+        """
         self.POL_SetupWindow_wait(message, title)
         self.WaitButton.Show()
         self.WaitButton.SetLabel(button_value)
@@ -483,7 +630,14 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.RunCommand(event, command, alert), self.WaitButton)
         self.Layout()
 
-    def POL_SetupWindow_question(self, message, title):
+    def POL_SetupWindow_question(self, message: str, title: str) -> None:
+        """
+        Display a yes/no question dialog.
+        
+        Args:
+            message: Question text
+            title: Window title
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -491,7 +645,17 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.NoButton.Show()
         self.Layout()
 
-    def POL_SetupWindow_menu(self, message, title, liste, cut, numtype=False):
+    def POL_SetupWindow_menu(self, message: str, title: str, liste: str, cut: str, numtype: bool = False) -> None:
+        """
+        Display a menu selection list.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+            liste: Menu items separated by cut character
+            cut: Separator character
+            numtype: If True, return selection index; if False, return selected text
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -516,7 +680,17 @@ class POL_SetupFrame(PlayOnLinuxWindow):
             self.Bind(wx.EVT_LISTBOX_DCLICK, self.release_menu_num, id=104)
         self.Layout()
 
-    def POL_SetupWindow_browse(self, message, title, value, directory, supportedfiles):
+    def POL_SetupWindow_browse(self, message: str, title: str, value: str, directory: str, supportedfiles: str) -> None:
+        """
+        Display file browser dialog.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+            value: Default file path
+            directory: Initial directory
+            supportedfiles: File filter or "All"
+        """
         self.POL_SetupWindow_textbox(message, title, value)
         self.supportedfiles = supportedfiles
         self.champ.Hide()
@@ -526,7 +700,15 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.NextButton.Enable(False)
         self.Layout()
 
-    def POL_SetupWindow_login(self, message, title, register_url):
+    def POL_SetupWindow_login(self, message: str, title: str, register_url: str) -> None:
+        """
+        Display login form with username and password fields.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+            register_url: URL for registration link
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -545,7 +727,15 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Bind(wx.EVT_BUTTON, self.release_login, id=wx.ID_FORWARD)
         self.Layout()
 
-    def POL_SetupWindow_textbox_multiline(self, message, title, value):
+    def POL_SetupWindow_textbox_multiline(self, message: str, title: str, value: str) -> None:
+        """
+        Display multi-line text input box.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+            value: Default text content
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
         self.space = message.count("\\n") + 1
@@ -560,7 +750,16 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Bind(wx.EVT_BUTTON, self.release_bigchamp, id=wx.ID_FORWARD)
         self.Layout()
 
-    def POL_SetupWindow_checkbox_list(self, message, title, liste, cut):
+    def POL_SetupWindow_checkbox_list(self, message: str, title: str, liste: str, cut: str) -> None:
+        """
+        Display a list of checkboxes for multiple selection.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+            liste: Checkbox items separated by cut character
+            cut: Separator character
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -599,7 +798,14 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Bind(wx.EVT_BUTTON, self.release_checkboxes, id=wx.ID_FORWARD)
         self.Layout()
 
-    def POL_SetupWindow_shortcut_list(self, message, title):
+    def POL_SetupWindow_shortcut_list(self, message: str, title: str) -> None:
+        """
+        Display list of available application shortcuts.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -615,7 +821,18 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Bind(wx.EVT_TREE_ITEM_ACTIVATED, self.release_menugame, id=111)
         self.Layout()
 
-    def POL_SetupWindow_icon_menu(self, message, title, items, cut, icon_folder, icon_list):
+    def POL_SetupWindow_icon_menu(self, message: str, title: str, items: str, cut: str, icon_folder: str, icon_list: str) -> None:
+        """
+        Display menu with custom icons.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+            items: Menu items separated by cut character
+            cut: Separator character
+            icon_folder: Path to icon directory
+            icon_list: Icon filenames separated by cut character
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -631,7 +848,14 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Bind(wx.EVT_TREE_ITEM_ACTIVATED, self.release_menugame, id=111)
         self.Layout()
 
-    def POL_SetupWindow_prefix_selector(self, message, title):
+    def POL_SetupWindow_prefix_selector(self, message: str, title: str) -> None:
+        """
+        Display wine prefix selector with option to show virtual drives.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -663,7 +887,14 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.PCheckBox.Show()
         self.Layout()
 
-    def POL_SetupWindow_notice(self, message, title):
+    def POL_SetupWindow_notice(self, message: str, title: str) -> None:
+        """
+        Display a notice with "Don't remind me" checkbox.
+        
+        Args:
+            message: Notice text
+            title: Window title
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -675,7 +906,15 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Bind(wx.EVT_BUTTON, self.release_notice, id=wx.ID_FORWARD)
         self.Layout()
 
-    def POL_SetupWindow_licence(self, message, title, licence_file):
+    def POL_SetupWindow_licence(self, message: str, title: str, licence_file: str) -> None:
+        """
+        Display license agreement with scrollable text.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+            licence_file: Path to license text file
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -699,7 +938,15 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Bind(wx.EVT_BUTTON, self.release, id=wx.ID_FORWARD)
         self.Layout()
 
-    def POL_SetupWindow_file(self, message, title, filetoread):
+    def POL_SetupWindow_file(self, message: str, title: str, filetoread: str) -> None:
+        """
+        Display file contents in scrollable text area.
+        
+        Args:
+            message: Instruction message
+            title: Window title
+            filetoread: Path to file to display
+        """
         self.resetSetupWindow()
         self.DrawDefault(message, title)
 
@@ -720,29 +967,52 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.Bind(wx.EVT_BUTTON, self.release, id=wx.ID_FORWARD)
         self.Layout()
 
-    def POL_register(self, event):
+    def POL_register(self, event: wx.Event) -> None:
+        """
+        Handle registration link click.
+        
+        Args:
+            event: Hyperlink event
+        """
         if (os.environ["POL_OS"] == "Mac"):
             subprocess.Popen(["open", self.register_link])
         else:
             subprocess.Popen(["xdg-open", self.register_link])
         self.Layout()
 
-    def RunCommand(self, event, command, confirm):
+    def RunCommand(self, event: wx.Event, command: str, confirm: str) -> None:
+        """
+        Execute a system command with optional confirmation.
+        
+        Args:
+            event: Button event
+            command: Command to execute
+            confirm: Confirmation message or "0" for no confirmation
+        """
         if (confirm == "0" or wx.YES == wx.MessageBox(confirm,
                                                       os.environ["APPLICATION_TITLE"],
                                                       style=wx.YES_NO | wx.ICON_QUESTION)):
             subprocess.Popen(shlex.split(command))
         self.Layout()
 
-    def DrawImage(self):
+    def DrawImage(self) -> None:
+        """Show the left side image in presentation mode."""
         self.leftImage.Show()
         self.Layout()
 
-    def DrawHeader(self):
+    def DrawHeader(self) -> None:
+        """Show the window header."""
         self.header.Show()
         self.Layout()
 
-    def DrawDefault(self, message, title):
+    def DrawDefault(self, message: str, title: str) -> None:
+        """
+        Draw the default window layout with message and title.
+        
+        Args:
+            message: Message text
+            title: Title text
+        """
         self.DrawHeader()
         self.texte.SetLabel(message.replace("\\n", "\n").replace("\\t", "\t"))
         self.texte.Show()
@@ -750,29 +1020,61 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.titre.Show()
         self.Layout()
 
-    def DrawCancel(self):
+    def DrawCancel(self) -> None:
+        """Show the Cancel button."""
         self.CancelButton.Show()
         self.Layout()
 
-    def DrawNext(self):
+    def DrawNext(self) -> None:
+        """Show the Next button."""
         self.NextButton.Show()
         self.Layout()
 
-    def SendBash(self, var=""):
+    def SendBash(self, var: str = "") -> None:
+        """
+        Send result back to bash script.
+        
+        Args:
+            var: Result value to send
+        """
         self.Result = var
 
-    def SendBashT(self, var):
+    def SendBashT(self, var: str) -> None:
+        """
+        Send text result back to bash script.
+        
+        Args:
+            var: Text result to send
+        """
         self.Result = var
 
-    def release(self, event):
+    def release(self, event: wx.Event) -> None:
+        """
+        Handle Next button release.
+        
+        Args:
+            event: Button event
+        """
         self.SendBash()
         self.NextButton.Enable(False)
 
-    def release_but_fail(self, event):
+    def release_but_fail(self, event: wx.Event) -> None:
+        """
+        Handle failure case release.
+        
+        Args:
+            event: Event object
+        """
         self.SendBash("Fail")
         self.NextButton.Enable(False)
 
-    def release_checkboxes(self, event):
+    def release_checkboxes(self, event: wx.Event) -> None:
+        """
+        Handle checkbox list submission.
+        
+        Args:
+            event: Button event
+        """
         i = 0
         send = []
         while (i < len(self.item_check)):
@@ -782,42 +1084,96 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.SendBash(self.separator.join(send))
         self.NextButton.Enable(False)
 
-    def release_yes(self, event):
+    def release_yes(self, event: wx.Event) -> None:
+        """
+        Handle Yes button click.
+        
+        Args:
+            event: Button event
+        """
         self.SendBash("TRUE")
         self.NextButton.Enable(False)
 
-    def release_no(self, event):
+    def release_no(self, event: wx.Event) -> None:
+        """
+        Handle No button click.
+        
+        Args:
+            event: Button event
+        """
         self.SendBash("FALSE")
         self.NextButton.Enable(False)
 
-    def release_notice(self, event):
+    def release_notice(self, event: wx.Event) -> None:
+        """
+        Handle notice dialog submission.
+        
+        Args:
+            event: Button event
+        """
         if self.NCheckBox.GetValue():
             self.release_yes(event)
         else:
             self.release_no(event)
 
-    def release_login(self, event):
+    def release_login(self, event: wx.Event) -> None:
+        """
+        Handle login form submission.
+        
+        Args:
+            event: Button event
+        """
         self.SendBash(
             self.loginbox.GetValue() + "~" + self.passbox.GetValue())
         self.NextButton.Enable(False)
 
-    def release_champ(self, event):
+    def release_champ(self, event: wx.Event) -> None:
+        """
+        Handle text field submission.
+        
+        Args:
+            event: Button or text event
+        """
         self.SendBash(self.champ.GetValue())
         self.NextButton.Enable(False)
 
-    def release_bigchamp(self, event):
+    def release_bigchamp(self, event: wx.Event) -> None:
+        """
+        Handle multi-line text field submission.
+        
+        Args:
+            event: Button event
+        """
         self.SendBashT(self.bigchamp.GetValue().replace("\n", "\\n"))
         self.NextButton.Enable(False)
 
-    def release_menu(self, event):
+    def release_menu(self, event: wx.Event) -> None:
+        """
+        Handle menu selection (text mode).
+        
+        Args:
+            event: Button or list event
+        """
         self.SendBash(self.areaList[self.Menu.GetSelection()])
         self.NextButton.Enable(False)
 
-    def release_menu_num(self, event):
+    def release_menu_num(self, event: wx.Event) -> None:
+        """
+        Handle menu selection (numeric mode).
+        
+        Args:
+            event: Button or list event
+        """
         self.SendBash(str(self.Menu.GetSelection()))
         self.NextButton.Enable(False)
 
-    def release_icons(self, event):
+    def release_icons(self, event: wx.Event) -> None:
+        """
+        Handle icon selection submission.
+        
+        Args:
+            event: Button event
+        """
         if (self.menu.IsChecked()):
             self.SendBash("MSG_MENU=True")
         if (self.desktop.IsChecked()):
@@ -828,11 +1184,23 @@ class POL_SetupFrame(PlayOnLinuxWindow):
             self.SendBash("Ok")
         self.NextButton.Enable(False)
 
-    def release_menugame(self, event):
+    def release_menugame(self, event: wx.Event) -> None:
+        """
+        Handle game menu selection.
+        
+        Args:
+            event: Button or tree event
+        """
         self.SendBash(self.MenuGames.GetItemText(self.MenuGames.GetSelection()))
         self.NextButton.Enable(False)
 
-    def release_menuprefixes(self, event):
+    def release_menuprefixes(self, event: wx.Event) -> None:
+        """
+        Handle prefix selector submission.
+        
+        Args:
+            event: Button or tree event
+        """
         if (self.PCheckBox.IsChecked() == False):  # Alors il faut renvoyer le prefix
             self.SendBash("1~" + self.MenuGames.GetItemText(self.MenuGames.GetSelection()))
         else:
@@ -840,7 +1208,13 @@ class POL_SetupFrame(PlayOnLinuxWindow):
 
         self.NextButton.Enable(False)
 
-    def Cancel(self, event):
+    def Cancel(self, event: wx.Event) -> None:
+        """
+        Handle window cancellation and cleanup.
+        
+        Args:
+            event: Close or button event
+        """
         if (self.ProtectedWindow == False):
             self.Destroy()
             time.sleep(0.1)
@@ -855,7 +1229,8 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         else:
             wx.MessageBox(_("You cannot close this window").format(os.environ["APPLICATION_TITLE"]), _("Error"))
 
-    def add_games(self):
+    def add_games(self) -> None:
+        """Populate the games tree with available shortcuts."""
         apps = os.listdir(Variables.playonlinux_rep + "/shortcuts/")
         apps.sort()
         self.images.RemoveAll()
@@ -880,7 +1255,16 @@ class POL_SetupFrame(PlayOnLinuxWindow):
                     self.MenuGames.AppendItem(self.root, app, i)
                     i += 1
 
-    def add_menu_icons(self, items, cut, icon_list, icon_folder):
+    def add_menu_icons(self, items: str, cut: str, icon_list: str, icon_folder: str) -> None:
+        """
+        Populate the menu tree with custom icons.
+        
+        Args:
+            items: Menu items separated by cut character
+            cut: Separator character
+            icon_list: Icon filenames separated by cut character
+            icon_folder: Path to icon directory
+        """
         elements = items.split(cut)
         icons = icon_list.split(cut)
 
@@ -903,14 +1287,26 @@ class POL_SetupFrame(PlayOnLinuxWindow):
             self.MenuGames.AppendItem(self.root, index, i)
             i += 1
 
-    def DemanderPourcent(self, event):
+    def DemanderPourcent(self, event: wx.Event) -> None:
+        """
+        Handle progress percentage request.
+        
+        Args:
+            event: Event object
+        """
         self.NextButton.Enable(False)
         if self.p.poll() == None:
             self.gauge.Pulse()
         else:
             self.SendBash("Ok")
 
-    def Parcourir(self, event):
+    def Parcourir(self, event: wx.Event) -> None:
+        """
+        Handle file browse button click.
+        
+        Args:
+            event: Button event
+        """
         if (self.supportedfiles == "All"):
             self.FileDialog = wx.FileDialog(self.contentPanel)
         else:
@@ -953,7 +1349,14 @@ class POL_SetupFrame(PlayOnLinuxWindow):
 
         self.FileDialog.Destroy()
 
-    def DownloadFile(self, url, localB):  # url = url a récupérer, localB le fichier où enregistrer la modification
+    def DownloadFile(self, url: str, localB: str) -> None:
+        """
+        Start file download from URL to local path.
+        
+        Args:
+            url: Source URL
+            localB: Local file path or directory
+        """
         if os.path.isdir(localB):
             # localB is a directory, append the filename to use
             # * in a perfect world this should be removed and the
@@ -967,13 +1370,25 @@ class POL_SetupFrame(PlayOnLinuxWindow):
         self.downloader = Downloader(url, self.local)
         self.Timer_downloading = True
 
-    def agree(self, event):
+    def agree(self, event: wx.Event) -> None:
+        """
+        Handle license agreement checkbox.
+        
+        Args:
+            event: Checkbox event
+        """
         if (self.MCheckBox.IsChecked()):
             self.NextButton.Enable(True)
         else:
             self.NextButton.Enable(False)
 
-    def switch_menu(self, event):
+    def switch_menu(self, event: wx.Event) -> None:
+        """
+        Handle menu/tree view switch.
+        
+        Args:
+            event: Checkbox event
+        """
         if (self.PCheckBox.IsChecked()):
             self.Menu.Show()
             self.MenuGames.Hide()
@@ -982,6 +1397,12 @@ class POL_SetupFrame(PlayOnLinuxWindow):
             self.Menu.Hide()
         self.Refresh()
 
-    def Destroy(self):
+    def Destroy(self) -> bool:
+        """
+        Clean up resources when destroying the window.
+        
+        Returns:
+            True if window was successfully destroyed
+        """
         self.timer.Stop()
         return super().Destroy()

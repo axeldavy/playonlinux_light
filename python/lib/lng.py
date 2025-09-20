@@ -7,11 +7,32 @@ from . import Variables
 import locale
 
 class Lang(object):
-    def __init__(self):
+    """
+    Base language class for PlayOnLinux localization.
+    
+    This class serves as a placeholder for language initialization.
+    """
+    
+    def __init__(self) -> None:
+        """Initialize the base language class."""
         return None
 
 class iLang(object):
-    def __init__(self):
+    """
+    International language handler for PlayOnLinux.
+    
+    This class manages the localization setup for the PlayOnLinux interface,
+    including loading translations and setting up the appropriate locale
+    based on the system configuration.
+    """
+    
+    def __init__(self) -> None:
+        """
+        Initialize the internationalization system.
+        
+        Sets up the appropriate locale and translation catalogs based on
+        the system environment and available language files.
+        """
         if(os.environ["DEBIAN_PACKAGE"] == "TRUE"):
             languages = os.listdir('/usr/share/locale')
         else:

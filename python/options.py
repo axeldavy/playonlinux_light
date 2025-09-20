@@ -23,7 +23,7 @@ import wx, time, re
 import webbrowser, shutil
 import threading, time, codecs
 from select import select
-from typing import List
+from typing import List, Any, Optional
 from pathlib import Path
 
 import requests
@@ -41,6 +41,7 @@ class getPlugins(threading.Thread):
     """
     
     def __init__(self) -> None:
+        """Initialize the plugin fetcher thread."""
         threading.Thread.__init__(self)
         self.thread_message = "#WAIT#"
         self.versions: List[str] = []
@@ -48,7 +49,12 @@ class getPlugins(threading.Thread):
         self.start()
 
     def download(self, game: str) -> None:
-        """Request download of game description."""
+        """
+        Request download of game description.
+        
+        Args:
+            game: Name of the game to download description for
+        """
         self.getDescription = game
 
     def run(self) -> None:
@@ -112,8 +118,20 @@ class getPlugins(threading.Thread):
 
 
 class Onglets(wx.Notebook):
-        # Classe dérivée du wx.Notebook
-    def __init__(self, parent):
+    """
+    Options notebook widget containing various configuration tabs.
+    
+    This class provides a tabbed interface for configuring PlayOnLinux
+    settings including internet, plugins, and file associations.
+    """
+    
+    def __init__(self, parent: wx.Window) -> None:
+        """
+        Initialize the options notebook.
+        
+        Args:
+            parent: Parent window widget
+        """
         if(os.environ["POL_OS"] == "Mac"):
             self.fontTitle = wx.Font(14, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD, False, "", wx.FONTENCODING_DEFAULT)
             self.caption_font = wx.Font(11, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL,False, "", wx.FONTENCODING_DEFAULT)
@@ -135,16 +153,34 @@ class Onglets(wx.Notebook):
         self.SetImageList(self.images_onglets)
 
 
-    def browser_test(self, event):
+    def browser_test(self, event: wx.CommandEvent) -> None:
+        """
+        Test the configured web browser.
+        
+        Args:
+            event: Button click event
+        """
         if(self.Navigator.GetValue() == "Default"):
             webbrowser.open("http://www.playonlinux.com")
         else:
             subprocess.Popen([self.Navigator.GetValue(), "http://www.playonlinux.com/"])
 
-    def term_test(self, event):
+    def term_test(self, event: wx.CommandEvent) -> None:
+        """
+        Test the configured terminal application.
+        
+        Args:
+            event: Button click event
+        """
         subprocess.Popen(["bash", Variables.playonlinux_env+"/bash/terminals/"+self.Term.GetValue(), "sleep", "2"])
 
-    def Internet(self, nom):
+    def Internet(self, nom: str) -> None:
+        """
+        Create the Internet configuration tab.
+        
+        Args:
+            nom: Tab name/title
+        """
         self.panelInternet = wx.Panel(self, -1)
 
         if(os.path.exists(Variables.playonlinux_rep+"/configurations/options/offline")):
@@ -182,7 +218,13 @@ class Onglets(wx.Notebook):
         self.Bind(wx.EVT_CHECKBOX, self.proxy_enable, id=120)
         self.proxy_enable(self)
 
-    def proxy_enable(self, event):
+    def proxy_enable(self, event: wx.CommandEvent | Any) -> None:
+        """
+        Handle proxy checkbox state changes.
+        
+        Args:
+            event: Checkbox event or self reference for initialization
+        """
         if(self.ProxyCheck.IsChecked() == 1):
             self.ProxyAdresse.Enable(True)
             self.ProxyLogin.Enable(True)
@@ -196,7 +238,8 @@ class Onglets(wx.Notebook):
 
 
 
-    def LoadPlugins(self):
+    def LoadPlugins(self) -> None:
+        """Load and display the list of available plugins."""
         self.pluginlist.DeleteAllItems()
         self.pluginImgList.RemoveAll()
         plugins=os.listdir(Variables.playonlinux_rep+"/plugins/")
@@ -218,7 +261,13 @@ class Onglets(wx.Notebook):
         self.ConfigurePlugin.Enable(False)
         self.DelPlugin.Enable(False)
 
-    def Plugins(self, nom):
+    def Plugins(self, nom: str) -> None:
+        """
+        Create the Plugins configuration tab.
+        
+        Args:
+            nom: Tab name/title
+        """
         self.panelPlugins= wx.Panel(self, -1)
         self.panels_buttons_plugins = wx.Panel(self.panelPlugins, -1)
 
@@ -259,7 +308,8 @@ class Onglets(wx.Notebook):
         self.Bind(wx.EVT_BUTTON, self.delete_plug, id=wx.ID_REMOVE)
         self.Bind(wx.EVT_BUTTON, self.add_plug, id=wx.ID_ADD)
 
-    def generateExts(self):
+    def generateExts(self) -> None:
+        """Generate and display the list of file extensions."""
         self.list_ext.DeleteAllItems()
         i = 0
         self.exts = open(os.environ["POL_USER_ROOT"]+"/extensions.cfg").readlines()
@@ -278,12 +328,23 @@ class Onglets(wx.Notebook):
         self.app_installed.SetValue("")
         self.app_selected = -1
 
-    def reditExt(self, event):
-
+    def reditExt(self, event: wx.CommandEvent) -> None:
+        """
+        Handle editing of file extension associations.
+        
+        Args:
+            event: Combobox selection event
+        """
         playonlinux.SetSettings(self.ext_selected, self.app_installed.GetValue(),'_EXT_')
         self.generateExts()
 
-    def editExt(self, event):
+    def editExt(self, event: wx.ListEvent) -> None:
+        """
+        Handle selection of a file extension for editing.
+        
+        Args:
+            event: List item selection event
+        """
         self.app_installed_text.Show()
         self.app_installed.Show()
         self.delete_ext.Show()
@@ -294,18 +355,36 @@ class Onglets(wx.Notebook):
 
         self.app_installed.SetValue(self.app_selected.replace("\n","").replace("\r",""))
 
-    def delExt(self, event):
+    def delExt(self, event: wx.CommandEvent) -> None:
+        """
+        Delete the selected file extension association.
+        
+        Args:
+            event: Button click event
+        """
         playonlinux.DeleteSettings(self.ext_selected,'_EXT_')
         self.generateExts()
 
-    def newExt(self, event):
+    def newExt(self, event: wx.CommandEvent) -> None:
+        """
+        Create a new file extension association.
+        
+        Args:
+            event: Button click event
+        """
         newext = wx.GetTextFromUser(_("What is the extension?"), os.environ["APPLICATION_TITLE"])
         re.sub(r'\W+', '', newext)
         playonlinux.SetSettings(newext, "",'_EXT_')
 
         self.generateExts()
 
-    def Extensions(self, nom):
+    def Extensions(self, nom: str) -> None:
+        """
+        Create the File Extensions configuration tab.
+        
+        Args:
+            nom: Tab name/title
+        """
         self.panelExt= wx.Panel(self, -1)
         self.list_ext = wx.ListCtrl(self.panelExt, 500, size=(504,350), pos=(1,1), style=wx.LC_REPORT)
         self.list_ext.InsertColumn(0, 'Extension')
@@ -330,12 +409,24 @@ class Onglets(wx.Notebook):
         self.Bind(wx.EVT_BUTTON, self.delExt, id=502)
         self.Bind(wx.EVT_BUTTON, self.newExt, id=503)
 
-    def setup_plug(self, event):
+    def setup_plug(self, event: wx.CommandEvent) -> None:
+        """
+        Launch plugin configuration.
+        
+        Args:
+            event: Button click event
+        """
         self.current_plugin = self.pluginlist.GetItemText(self.pluginlist.GetSelection())
         self.plugin_path = Variables.playonlinux_rep+"/plugins/"+self.current_plugin
         subprocess.Popen(["bash", self.plugin_path+"/scripts/options"])
 
-    def add_plug(self, event):
+    def add_plug(self, event: wx.CommandEvent) -> None:
+        """
+        Add a new plugin from file.
+        
+        Args:
+            event: Button click event
+        """
         self.FileDialog = wx.FileDialog(self)
         self.FileDialog.SetDirectory("~")
         self.FileDialog.SetWildcard("POL Packages (*.pol)|*.pol")
@@ -346,26 +437,50 @@ class Onglets(wx.Notebook):
                 self.LoadPlugins()
         self.FileDialog.Destroy()
 
-    def delete_plug(self, event):
+    def delete_plug(self, event: wx.CommandEvent) -> None:
+        """
+        Delete the selected plugin.
+        
+        Args:
+            event: Button click event
+        """
         self.current_plugin = self.pluginlist.GetItemText(self.pluginlist.GetSelection())
         self.plugin_path = Variables.playonlinux_rep+"/plugins/"+self.current_plugin
         if(wx.YES == wx.MessageBox(_("Are you sure you want to delete: ")+self.current_plugin+"?", os.environ["APPLICATION_TITLE"],style=wx.YES_NO | wx.ICON_QUESTION)):
             shutil.rmtree(self.plugin_path)
             self.LoadPlugins()
-    def disable(self, event):
+    def disable(self, event: wx.CommandEvent) -> None:
+        """
+        Disable the selected plugin.
+        
+        Args:
+            event: Button click event
+        """
         self.current_plugin = self.pluginlist.GetItemText(self.pluginlist.GetSelection())
         self.plugin_path = Variables.playonlinux_rep+"/plugins/"+self.current_plugin
         os.remove(self.plugin_path+"/enabled")
         self.LoadPlugins()
 
-    def enable(self, event):
+    def enable(self, event: wx.CommandEvent) -> None:
+        """
+        Enable the selected plugin.
+        
+        Args:
+            event: Button click event
+        """
         self.current_plugin = self.pluginlist.GetItemText(self.pluginlist.GetSelection())
         self.plugin_path = Variables.playonlinux_rep+"/plugins/"+self.current_plugin
         enab=open(self.plugin_path+"/enabled",'w')
         enab.close()
         self.LoadPlugins()
 
-    def choose_plugin(self, event):
+    def choose_plugin(self, event: wx.TreeEvent) -> None:
+        """
+        Handle plugin selection in the tree.
+        
+        Args:
+            event: Tree selection event
+        """
         self.current_plugin = self.pluginlist.GetItemText(self.pluginlist.GetSelection())
         self.plugin_path = Variables.playonlinux_rep+"/plugins/"+self.current_plugin
         if(os.path.exists(self.plugin_path+"/enabled")):
@@ -386,27 +501,73 @@ class Onglets(wx.Notebook):
 
         self.DelPlugin.Enable(True)
 
-    def glxinfo(self, event):
+    def glxinfo(self, event: wx.CommandEvent) -> None:
+        """
+        Display OpenGL information.
+        
+        Args:
+            event: Button click event
+        """
         glx = os.popen("glxinfo", "r").read()
         self.txtGLX.SetValue(glx)
 
-    def xorg(self, event):
+    def xorg(self, event: wx.CommandEvent) -> None:
+        """
+        Display X.org configuration.
+        
+        Args:
+            event: Button click event
+        """
         glx = open("/etc/X11/xorg.conf", "r").read()
         self.txtGLX.SetValue(glx)
 
-    def glxgears(self, event):
+    def glxgears(self, event: wx.CommandEvent) -> None:
+        """
+        Run and display glxgears output.
+        
+        Args:
+            event: Button click event
+        """
         self.result = os.popen("glxgears", "r").read()
         self.txtGLX.SetValue(self.result)
 
-    def system_info(self, event):
+    def system_info(self, event: wx.CommandEvent) -> None:
+        """
+        Display system information.
+        
+        Args:
+            event: Button click event
+        """
         self.txtGLX.SetValue(subprocess.check_output(["bash", Variables.playonlinux_env+"/bash/system_info"]))
 
-    def SupprimePage(self, index):
+    def SupprimePage(self, index: int) -> None:
+        """
+        Remove a page from the notebook.
+        
+        Args:
+            index: Index of the page to remove
+        """
         self.DeletePage(index)
 
 
 class MainWindow(wx.Frame):
-    def __init__(self,parent,id,title,onglet):
+    """
+    Main options window for PlayOnLinux configuration.
+    
+    This window contains the options notebook and handles saving/applying
+    configuration changes.
+    """
+    
+    def __init__(self, parent: Optional[wx.Window], id: int, title: str, onglet: int) -> None:
+        """
+        Initialize the options window.
+        
+        Args:
+            parent: Parent window
+            id: Window identifier
+            title: Window title
+            onglet: Index of tab to initially select
+        """
         wx.Frame.__init__(self, parent, -1, title, size = (505, 550), style = wx.CLOSE_BOX | wx.CAPTION | wx.MINIMIZE_BOX | wx.RESIZE_BORDER)
         self.SetIcon(wx.Icon(Variables.playonlinux_env+"/etc/playonlinux.png", wx.BITMAP_TYPE_ANY))
         self.panelFenp = wx.Panel(self, -1)
@@ -436,10 +597,22 @@ class MainWindow(wx.Frame):
         self.Bind(wx.EVT_BUTTON, self.apply_settings, id=wx.ID_APPLY)
         self.Bind(wx.EVT_BUTTON, self.app_Close, id=wx.ID_CLOSE)
 
-    def app_Close(self, event):
+    def app_Close(self, event: wx.CommandEvent | wx.CloseEvent) -> None:
+        """
+        Handle window close event.
+        
+        Args:
+            event: Close or command event
+        """
         self.Destroy()
 
-    def apply_settings(self, event):
+    def apply_settings(self, event: wx.CommandEvent) -> None:
+        """
+        Apply and save all configuration changes.
+        
+        Args:
+            event: Button click event
+        """
         playonlinux.SetSettings("PROXY_ENABLED",str(int(self.onglets.ProxyCheck.IsChecked())))
         if(self.onglets.ProxyCheck.IsChecked()):
             playonlinux.SetSettings("PROXY_URL",self.onglets.ProxyAdresse.GetValue().replace("http://",""))

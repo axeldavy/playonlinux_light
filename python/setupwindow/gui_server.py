@@ -23,24 +23,55 @@ import string
 import _thread as thread
 import threading
 import time
+from typing import Any
 import wx
 
 from .POL_SetupFrame import POL_SetupFrame
 
 
 class gui_server(threading.Thread):
-    def __init__(self, parent):
-        threading.Thread.__init__(self)
-        self._host = '127.0.0.1'
-        self._port = 30000
-        self._running = True
-        # This dictionary will contain every created setup window
-        self.parent = parent
+    """
+    A GUI server that handles setup window communication via TCP socket.
+    
+    This class runs as a separate thread and listens for incoming connections
+    from setup scripts, processing commands to create and manage setup windows.
+    """
 
-    def GenCookie(self, length=20, chars=string.ascii_letters + string.digits):
+    def __init__(self, parent: Any) -> None:
+        """
+        Initialize the GUI server.
+        
+        Args:
+            parent: Parent application object that manages setup windows
+        """
+        threading.Thread.__init__(self)
+        self._host: str = '127.0.0.1'
+        self._port: int = 30000
+        self._running: bool = True
+        # This dictionary will contain every created setup window
+        self.parent: Any = parent
+
+    def GenCookie(self, length: int = 20, chars: str = string.ascii_letters + string.digits) -> str:
+        """
+        Generate a random cookie string for authentication.
+        
+        Args:
+            length: Length of the cookie string (default: 20)
+            chars: Characters to use for generating the cookie
+            
+        Returns:
+            Random cookie string
+        """
         return ''.join([random.SystemRandom().choice(chars) for i in range(length)])
 
-    def handler(self, connection, addr):
+    def handler(self, connection: socket.socket, addr: tuple[str, int]) -> None:
+        """
+        Handle incoming client connections.
+        
+        Args:
+            connection: Socket connection object
+            addr: Client address tuple (host, port)
+        """
         self.temp = ""
         while True:
             self.tempc = connection.recv(2048).decode()
@@ -57,7 +88,13 @@ class gui_server(threading.Thread):
         except:
             pass
 
-    def initServer(self):
+    def initServer(self) -> None:
+        """
+        Initialize the server socket and bind to an available port.
+        
+        Attempts to bind to ports starting from 30000, incrementing until
+        a free port is found or maximum port (30020) is reached.
+        """
         if (self._port >= 30020):
             print(_("Error: Unable to reserve a valid port"))
             wx.MessageBox(_("Error: Unable to reserve a valid port"), os.environ["APPLICATION_TITLE"])
@@ -73,11 +110,21 @@ class gui_server(threading.Thread):
             self._port += 1
             self.initServer()
 
-    def closeServer(self):
+    def closeServer(self) -> None:
+        """Close the server socket and stop the server."""
         self.acceptor.close()
         self._running = False
 
-    def waitRelease(self, pid):
+    def waitRelease(self, pid: str) -> Any:
+        """
+        Wait for a setup window to complete and return its result.
+        
+        Args:
+            pid: Process ID of the setup window to wait for
+            
+        Returns:
+            Result from the setup window, or False if window not found
+        """
         result = False
         while (result == False):
             # try:
@@ -93,7 +140,16 @@ class gui_server(threading.Thread):
 
         return result
 
-    def interact(self, recvData):
+    def interact(self, recvData: str) -> str:
+        """
+        Process received data and interact with the parent application.
+        
+        Args:
+            recvData: Data received from the client
+            
+        Returns:
+            Response data as string
+        """
         self.parent.SetupWindowTimer_SendToGui(recvData)
         time.sleep(
             0.1 + self.parent.SetupWindowTimer_delay / 100.)  # We divide by 100, because parent.SWT_delay is in ms, and we want a 10x faster
@@ -105,7 +161,8 @@ class gui_server(threading.Thread):
 
         return (str(gotData))
 
-    def run(self):
+    def run(self) -> None:
+        """Main server loop that accepts and handles incoming connections."""
         self.initServer()
         self.i = 0
 
@@ -120,7 +177,19 @@ class gui_server(threading.Thread):
             self.i += 1
 
 ## FIXME: To be refactored
-def readAction(object):
+def readAction(object: Any) -> bool:
+    """
+    Process setup window actions based on received commands.
+    
+    This function parses and executes various setup window commands such as
+    creating windows, displaying messages, handling user input, etc.
+    
+    Args:
+        object: Parent application object containing the action to process
+        
+    Returns:
+        True if action was processed successfully, False otherwise
+    """
     if (object.SetupWindowTimer_action[0] != os.environ["POL_COOKIE"]):
         print("Bad cookie!")
         object.SetupWindowTimer_action = None

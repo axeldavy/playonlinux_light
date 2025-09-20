@@ -21,6 +21,7 @@
 encoding = 'utf-8'
 
 import os, time, sys, subprocess, signal
+from typing import Any, Optional
 
 try :
     os.environ["POL_OS"]
@@ -36,35 +37,71 @@ from setupwindow import gui_server
 
 
 class MainWindow(wx.Frame):
-    def __init__(self,parent,id,title):
-
+    """
+    Main wrapper window for PlayOnLinux setup processes.
+    
+    This window manages setup windows, process registration, and communication
+    between the GUI server and setup scripts. It remains hidden and acts as
+    a coordinator for the setup process.
+    """
+    
+    def __init__(self, parent: Optional[wx.Window], id: int, title: str) -> None:
+        """
+        Initialize the main wrapper window.
+        
+        Args:
+            parent: Parent window (typically None)
+            id: Window identifier
+            title: Window title
+        """
         wx.Frame.__init__(self, parent, 1000, title, size = (0,0), style=wx.NO_BORDER|wx.WS_EX_BLOCK_EVENTS|wx.FRAME_NO_TASKBAR|wx.FRAME_SHAPED) # I know, that's not clean at all
-        self.windowList = {}
-        self.registeredPid = []
-        self.myScript = None
+        self.windowList: dict[str, Any] = {}
+        self.registeredPid: list[int] = []
+        self.myScript: Optional['Program'] = None
 
         # Manage updater
         # SetupWindow timer. The server is in another thread and GUI must be run from the main thread
-        self.SetupWindowTimer = wx.Timer(self, 1)
+        self.SetupWindowTimer: wx.Timer = wx.Timer(self, 1)
         self.Bind(wx.EVT_TIMER, self.SetupWindowAction, self.SetupWindowTimer)
-        self.SetupWindowTimer_action = None
+        self.SetupWindowTimer_action: Optional[list[str]] = None
         self.SetupWindowTimer.Start(10)
-        self.SetupWindowTimer_delay = 10
-        self.windowOpened = 0
+        self.SetupWindowTimer_delay: int = 10
+        self.windowOpened: int = 0
 
-    def SetupWindowTimer_SendToGui(self, recvData):
+    def SetupWindowTimer_SendToGui(self, recvData: str) -> None:
+        """
+        Send data from the GUI server to the main thread for processing.
+        
+        Args:
+            recvData: Tab-separated data received from the setup script
+        """
         recvData = recvData.split("\t")
         while(self.SetupWindowTimer_action != None):
             time.sleep(0.1)
         self.SetupWindowTimer_action = recvData
         
-    def SetupWindowAction(self, event):
+    def SetupWindowAction(self, event: wx.TimerEvent) -> Optional[bool]:
+        """
+        Process setup window actions on timer events.
+        
+        Args:
+            event: Timer event that triggered this method
+            
+        Returns:
+            Result from action processing, or None
+        """
         if(self.SetupWindowTimer_action != None):
             return gui_server.readAction(self)
         if(self.myScript.programrunning == False):
             self.POLDie()
 
-    def BugReport(self, event):
+    def BugReport(self, event: wx.Event) -> None:
+        """
+        Show or create the debug/bug report window.
+        
+        Args:
+            event: Event that triggered the bug report
+        """
         try:
             self.debugFrame.Show()
             self.debugFrame.SetFocus()
@@ -73,7 +110,12 @@ class MainWindow(wx.Frame):
             self.debugFrame.Center(wx.BOTH)
             self.debugFrame.Show()
 
-    def POLDie(self):
+    def POLDie(self) -> None:
+        """
+        Clean shutdown of all registered processes and the application.
+        
+        Kills all registered child processes and exits the application.
+        """
         for pid in self.registeredPid:
             try:
                 os.kill(-pid, signal.SIGKILL)
@@ -86,49 +128,97 @@ class MainWindow(wx.Frame):
         app.POLServer.closeServer()
         os._exit(0)
 
-    def POLRestart(self):
+    def POLRestart(self) -> bool:
+        """
+        Handle application restart request.
+        
+        Returns:
+            False (restart not implemented)
+        """
         return False
 
-    def ForceClose(self, signal, frame): # Catch SIGINT
+    def ForceClose(self, signal: int, frame: Any) -> None:
+        """
+        Handle forced closure via signal (e.g., Ctrl+C).
+        
+        Args:
+            signal: Signal number that triggered the close
+            frame: Current stack frame
+        """
         print("\nCtrl+C pressed. Killing all processes...")
         self.POLDie()
 
-    def Destroy(self):
+    def Destroy(self) -> bool:
+        """
+        Clean up resources when destroying the window.
+        
+        Returns:
+            True if window was successfully destroyed
+        """
         self.SetupWindowTimer.Stop()
         return super().Destroy()
 
    
 class Program(threading.Thread):
-        def __init__(self):
-                threading.Thread.__init__(self)
-                self.start()
-                self.programrunning = True
+    """
+    Thread class for running setup scripts.
+    
+    This class manages the execution of bash setup scripts in a separate
+    thread, monitoring their execution status and handling process lifecycle.
+    """
+    
+    def __init__(self) -> None:
+        """Initialize and start the program thread."""
+        threading.Thread.__init__(self)
+        self.start()
+        self.programrunning: bool = True
 
-        def run(self):
-                self.running = True
-                self.chaine = ""
-                print("Script started "+sys.argv[1])
-                for arg in sys.argv[2:]:
-                        self.chaine+=" \""+arg+"\""
-                self.proc = subprocess.Popen("bash \""+sys.argv[1]+"\""+self.chaine, shell=True)
-                while(self.running == True):
-                        self.proc.poll()
-                        if(self.proc.returncode != None):
-                            self.programrunning = False
-                        time.sleep(1)
+    def run(self) -> None:
+        """
+        Main thread execution method.
+        
+        Executes the setup script specified in command line arguments
+        and monitors its execution status.
+        """
+        self.running: bool = True
+        self.chaine: str = ""
+        print("Script started "+sys.argv[1])
+        for arg in sys.argv[2:]:
+                self.chaine+=" \""+arg+"\""
+        self.proc: subprocess.Popen[bytes] = subprocess.Popen("bash \""+sys.argv[1]+"\""+self.chaine, shell=True)
+        while(self.running == True):
+                self.proc.poll()
+                if(self.proc.returncode != None):
+                    self.programrunning = False
+                time.sleep(1)
 
 class PlayOnLinuxApp(wx.App):
-    def OnInit(self):
+    """
+    Main PlayOnLinux application class.
+    
+    This class initializes the application, sets up the GUI server,
+    and manages the overall application lifecycle.
+    """
+    
+    def OnInit(self) -> bool:
+        """
+        Initialize the PlayOnLinux application.
+        
+        Sets up the main window, GUI server, and starts the setup script.
+        
+        Returns:
+            True if initialization was successful
+        """
         lng.iLang()
 
         subprocess.call(["bash", Variables.playonlinux_env+"/bash/startup"])
 
-        self.frame = MainWindow(None, -1, os.environ["APPLICATION_TITLE"])
+        self.frame: MainWindow = MainWindow(None, -1, os.environ["APPLICATION_TITLE"])
         # Gui Server
-        self.POLServer = gui_server.gui_server(self.frame)
+        self.POLServer: gui_server.gui_server = gui_server.gui_server(self.frame)
         self.POLServer.start()
         
-        i = 0
+        i: int = 0
         while(os.environ["POL_PORT"] == "0"):
             time.sleep(0.01)
             if(i >= 300):
@@ -146,5 +236,5 @@ class PlayOnLinuxApp(wx.App):
 
 lng.Lang()
 
-app = PlayOnLinuxApp(redirect=False)
+app: PlayOnLinuxApp = PlayOnLinuxApp(redirect=False)
 app.MainLoop()

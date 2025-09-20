@@ -21,6 +21,7 @@
 import os
 import shutil
 import stat
+from typing import Any
 
 import subprocess
 import wx
@@ -31,17 +32,35 @@ from configurewindow.ConfigureWindowNotebook import ConfigureWindowNotebook
 
 ## TODO: Terminate refactoring this module
 class ConfigureWindow(wx.Frame):
-    def __init__(self,parent,id,title,shortcut, isPrefix = False):
+    """
+    Configuration window for PlayOnLinux applications and virtual drives.
+    
+    This window provides a tabbed interface for configuring Wine settings,
+    display options, components, and other preferences for installed
+    applications and virtual drives.
+    """
+    
+    def __init__(self, parent: wx.Window | None, id: int, title: str, shortcut: str, isPrefix: bool = False) -> None:
+        """
+        Initialize the configuration window.
+        
+        Args:
+            parent: Parent window
+            id: Window identifier
+            title: Window title
+            shortcut: Name of the shortcut or prefix to configure
+            isPrefix: True if configuring a prefix, False if configuring an application
+        """
         wx.Frame.__init__(self, parent, -1, title, size = (800, 455+Variables.windows_add_size))
         self.SetIcon(wx.Icon(Variables.playonlinux_env+"/etc/playonlinux.png", wx.BITMAP_TYPE_ANY))
         self.SetTitle(_('{0} configuration').format(os.environ["APPLICATION_TITLE"]))
 
-        self.windowSplitter = wx.SplitterWindow(self, -1, style=wx.SP_NOBORDER)
+        self.windowSplitter: wx.SplitterWindow = wx.SplitterWindow(self, -1, style=wx.SP_NOBORDER)
 
-        self.panelEmpty = wx.Panel(self.windowSplitter, -1)
-        self.onglets = ConfigureWindowNotebook(self.windowSplitter)
+        self.panelEmpty: wx.Panel = wx.Panel(self.windowSplitter, -1)
+        self.onglets: ConfigureWindowNotebook = ConfigureWindowNotebook(self.windowSplitter)
 
-        self.noselect = wx.StaticText(self.panelEmpty, -1, _('Please select a program or a virtual drive to configure'),pos=(0,150),style=wx.ALIGN_RIGHT)
+        self.noselect: wx.StaticText = wx.StaticText(self.panelEmpty, -1, _('Please select a program or a virtual drive to configure'),pos=(0,150),style=wx.ALIGN_RIGHT)
         self.noselect.SetPosition(((600-self.noselect.GetSize()[0])/2,150))
 
         self.noselect.Wrap(600)
@@ -52,16 +71,16 @@ class ConfigureWindow(wx.Frame):
             self.onglets.s_isPrefix = False
             self.onglets.s_title = shortcut
 
-        self.images = wx.ImageList(16, 16)
+        self.images: wx.ImageList = wx.ImageList(16, 16)
 
-        self.leftPanel = wx.Panel(self.windowSplitter, -1)
-        self.leftPanelSizer = wx.BoxSizer(wx.VERTICAL)
+        self.leftPanel: wx.Panel = wx.Panel(self.windowSplitter, -1)
+        self.leftPanelSizer: wx.BoxSizer = wx.BoxSizer(wx.VERTICAL)
         self.leftPanel.SetSizer(self.leftPanelSizer)
 
-        self.list_game = wx.TreeCtrl(self.leftPanel, 900, size = wx.DefaultSize, style=wx.TR_HIDE_ROOT)
+        self.list_game: wx.TreeCtrl = wx.TreeCtrl(self.leftPanel, 900, size = wx.DefaultSize, style=wx.TR_HIDE_ROOT)
         self.leftPanelSizer.Add(self.list_game, 1, wx.EXPAND)
 
-        self.prefixPanel = wx.Panel(self.leftPanel, -1)
+        self.prefixPanel: wx.Panel = wx.Panel(self.leftPanel, -1)
         self.leftPanelSizer.Add(self.prefixPanel, 0, wx.EXPAND)
 
         if(os.environ["POL_OS"] == "Mac"):
@@ -93,21 +112,33 @@ class ConfigureWindow(wx.Frame):
         self.onglets.panelGeneral.Bind(wx.EVT_LEFT_UP, self.onglets.ReleaseTyping)
         self.Bind(wx.EVT_TREE_SEL_CHANGED, self.change_program_to_selection, id=900)
 
-        self.timer = wx.Timer(self, 1)
+        self.timer: wx.Timer = wx.Timer(self, 1)
         self.Bind(wx.EVT_TIMER, self.AutoReload, self.timer)
 
         self.timer.Start(500)
-        self.oldreload = None
-        self.oldimg = None
-        self.oldpref = None
-        self.oldver32 = None
-        self.olderver64 = None
+        self.oldreload: float | None = None
+        self.oldimg: float | None = None
+        self.oldpref: float | None = None
+        self.oldver32: float | None = None
+        self.olderver64: float | None = None
         self.AutoReload(self)
 
-    def NewPrefix(self, event):
+    def NewPrefix(self, event: wx.CommandEvent) -> None:
+        """
+        Create a new Wine prefix.
+        
+        Args:
+            event: Button click event
+        """
         subprocess.Popen(["bash", Variables.playonlinux_env+"/bash/create_prefix"])
 
-    def DeletePrefix(self, event):
+    def DeletePrefix(self, event: wx.CommandEvent) -> None:
+        """
+        Delete the currently selected prefix or application.
+        
+        Args:
+            event: Button click event
+        """
         if(self.onglets.s_isPrefix == True):
             if(self.onglets.s_prefix == "default"):
                 wx.MessageBox(_("This virtual drive is protected"), os.environ["APPLICATION_TITLE"])
@@ -126,10 +157,13 @@ class ConfigureWindow(wx.Frame):
         self.change_program("default",True)
         self.list_game.SelectItem(self.prefixes_item["default"])
 
-    def _delete_directory(self, root_path):
+    def _delete_directory(self, root_path: str) -> None:
         """
         Remove a directory tree, making sure no directory rights get in the way.
         It assumes everything is owned by the user however.
+        
+        Args:
+            root_path: Path to the directory to delete
         """
 
         # Handle symlink
@@ -156,7 +190,13 @@ class ConfigureWindow(wx.Frame):
             # Alright, now we should be able to proceed
             shutil.rmtree(root_path)
 
-    def AutoReload(self, event):
+    def AutoReload(self, event: wx.TimerEvent) -> None:
+        """
+        Automatically reload the interface when files change.
+        
+        Args:
+            event: Timer event that triggered the reload check
+        """
         if(self.onglets.typing == False):
             reload = os.path.getmtime(Variables.playonlinux_rep+"/shortcuts")
             if(reload != self.oldreload):
@@ -181,7 +221,13 @@ class ConfigureWindow(wx.Frame):
                 self.oldver64 = reloadver64
                 self.onglets.UpdateVersions(self.onglets.arch)
 
-    def change_program_to_selection(self, event):
+    def change_program_to_selection(self, event: wx.TreeEvent) -> None:
+        """
+        Handle tree selection change to update the configuration view.
+        
+        Args:
+            event: Tree selection event
+        """
         parent =  self.list_game.GetItemText(self.list_game.GetItemParent(self.list_game.GetSelection()))
         self.current_sel = self.list_game.GetItemText(self.list_game.GetSelection())
 
@@ -192,7 +238,14 @@ class ConfigureWindow(wx.Frame):
 
         self.change_program(self.current_sel,self.onglets.s_isPrefix)
 
-    def change_program(self, new_prgm,isPrefix = False):
+    def change_program(self, new_prgm: str, isPrefix: bool = False) -> None:
+        """
+        Change the currently configured program or prefix.
+        
+        Args:
+            new_prgm: Name of the new program or prefix to configure
+            isPrefix: True if configuring a prefix, False for an application
+        """
         self.onglets.changing_selection = True
         if(isPrefix == True):
             self.onglets.s_isPrefix = True
@@ -221,15 +274,21 @@ class ConfigureWindow(wx.Frame):
         except:
             pass
 
-    def list_software(self):
-        self.games = os.listdir(Variables.playonlinux_rep+"shortcuts/")
+    def list_software(self) -> None:
+        """
+        Populate the software tree with available applications and prefixes.
+        
+        This method scans the shortcuts and wineprefix directories to build
+        a hierarchical view of available configurations.
+        """
+        self.games: list[str] = os.listdir(Variables.playonlinux_rep+"shortcuts/")
         self.games.sort()
 
-        self.prefixes = os.listdir(Variables.playonlinux_rep+"wineprefix/")
+        self.prefixes: list[str] = os.listdir(Variables.playonlinux_rep+"wineprefix/")
         self.prefixes.sort()
 
-        self.games_item = {}
-        self.prefixes_item = {}
+        self.games_item: dict[str, wx.TreeItemId] = {}
+        self.prefixes_item: dict[str, wx.TreeItemId] = {}
 
         try:
             self.games.remove(".DS_Store")
@@ -303,12 +362,30 @@ class ConfigureWindow(wx.Frame):
             self.change_program("default",True)
             self.list_game.SelectItem(self.prefixes_item["default"])
 
-    def app_Close(self, event):
+    def app_Close(self, event: wx.CloseEvent) -> None:
+        """
+        Handle window close event.
+        
+        Args:
+            event: Close event
+        """
         self.Destroy()
 
-    def apply_settings(self, event):
+    def apply_settings(self, event: wx.CommandEvent) -> None:
+        """
+        Apply settings and close the window.
+        
+        Args:
+            event: Button click event
+        """
         self.Destroy()
 
-    def Destroy(self):
+    def Destroy(self) -> bool:
+        """
+        Clean up resources when destroying the window.
+        
+        Returns:
+            True if window was successfully destroyed
+        """
         self.timer.Stop()
         return super().Destroy()
